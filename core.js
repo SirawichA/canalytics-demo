@@ -54,11 +54,83 @@
     if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$/.test(id)) throw new Error('Invalid ' + name + ': ' + id);
     return id;
   }
+  const COMPLETED_ACTIONS=['Emptied','Covered','Bti_Applied'];
+  function dateValue(value) {
+    if (!value) return '';
+    const v=String(value).trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) throw new Error('Use date format YYYY-MM-DD');
+    const d=new Date(v+'T00:00:00Z');
+    if (!Number.isFinite(+d) || d.toISOString().slice(0,10)!==v) throw new Error('Invalid calendar date');
+    return v;
+  }
+  function today() {
+    const d=new Date();
+    return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
+  }
+  function isCleared(c) {
+    return !!c.cleared_at && !!c.detected_at && !!c.inspected_at &&
+      c.cleared_at>=c.detected_at && c.cleared_at>=c.inspected_at && COMPLETED_ACTIONS.includes(c.action_taken);
+  }
+  function withinSevenDays(c) {
+    return isCleared(c) && (Date.parse(c.cleared_at)-Date.parse(c.detected_at))/86400000<=7;
+  }
+  function validateDates(c) {
+    if(c.inspected_at && c.detected_at && c.inspected_at<c.detected_at) throw new Error('Inspection predates detection');
+    if(c.cleared_at && !isCleared(c)) throw new Error('Clearance requires detection and inspection dates and a completed action');
+    return c;
+  }
+  function setField(c, key, value, now=today()) {
+    const next={...c};
+    if(['detected_at','inspected_at','cleared_at'].includes(key)) {
+      next[key]=dateValue(value);
+    } else if(key==='water_present') {
+      next.water_present=enumValue(value,WATER,'Pending','water_present');
+      if(next.water_present==='No') next.larvae_confirmed='No';
+      if(['Pending','Inaccessible'].includes(next.water_present)) next.larvae_confirmed=next.water_present;
+      if(['Yes','No'].includes(next.water_present)) {
+        next.inspected_at ||= now;
+        if(!['Yes','No'].includes(next.initial_water_present)) next.initial_water_present=next.water_present;
+      }
+    } else if(key==='larvae_confirmed') {
+      next.larvae_confirmed=enumValue(value,LARVAE,'Pending','larvae_confirmed');
+      if(next.larvae_confirmed==='Yes') {
+        next.water_present='Yes'; next.inspected_at ||= now; if(!['Yes','No'].includes(next.initial_water_present)) next.initial_water_present='Yes';
+      }
+    } else if(key==='action_taken') {
+      next.action_taken=enumValue(value,ACTION,'Pending','action_taken');
+      if(!COMPLETED_ACTIONS.includes(next.action_taken)) next.cleared_at='';
+    } else if(key==='cleared') {
+      next.cleared_at=value?(next.cleared_at||now):'';
+    } else throw new Error('Unknown field');
+    validateDates(next);
+    next.cleared_7d=withinSevenDays(next);
+    Object.assign(c,next);
+  }
+  function kpis(scenario, baseline, mode) {
+    const items=scenario.containers;
+    // Detection confirmation is not equivalent to precision/recall: only freshly flagged and checked sites.
+    const detections=items.filter(c=>!String(c.flight_tag).startsWith('Resolved'));
+    const checked=detections.filter(c=>['Yes','No'].includes(c.initial_water_present));
+    const wet=checked.filter(c=>c.initial_water_present==='Yes');
+    const wetNow=items.filter(c=>c.water_present==='Yes');
+    const tested=wetNow.filter(c=>['Yes','No'].includes(c.larvae_confirmed));
+    const positive=tested.filter(c=>c.larvae_confirmed==='Yes');
+    const comparable=mode==='baseline'||scenario.source===baseline.source;
+    const cohort=comparable?baseline.containers.filter(c=>c.initial_water_present==='Yes'):[];
+    const completed=cohort.filter(original=>{
+      const current=items.find(c=>c.pin_id===original.pin_id && Math.abs(c.lat-original.lat)<0.00005 && Math.abs(c.lng-original.lng)<0.00005);
+      return current && current.detected_at===original.detected_at && withinSevenDays(current);
+    });
+    return {verified:checked.length,detectedWet:wet.length,tested:tested.length,positive:positive.length,
+      wetNow:wetNow.length,cohort:cohort.length,completed:completed.length,comparable,
+      canalTotal:scenario.bottlenecks.reduce((n,b)=>n+b.area_m2,0),
+      canalCleared:scenario.bottlenecks.filter(b=>b.cleared).reduce((n,b)=>n+b.area_m2,0)};
+  }
   function normalizeContainer(props, lat, lng, fallbackId) {
     const water_present = enumValue(props.water_present, WATER, 'Pending', 'water_present');
     const larvae_confirmed = enumValue(props.larvae_confirmed ?? props.larvae_confirmed_dipper, LARVAE, 'Pending', 'larvae_confirmed');
     if (larvae_confirmed === 'Yes' && water_present !== 'Yes') throw new Error('Larvae positive requires confirmed water');
-    return {
+    const c = {
       pin_id: validId(props.pin_id, fallbackId, 'pin_id'),
       zone_id: zoneFor(lat, lng),
       flight_tag: asText(props.flight_tag, 'QGIS Import'),
@@ -68,9 +140,16 @@
       confidence: enumValue(props.confidence, CONFIDENCE, 'Medium', 'confidence'),
       water_present, larvae_confirmed,
       action_taken: enumValue(props.action_taken, ACTION, 'Pending', 'action_taken'),
-      cleared_7d: boolValue(props.cleared_7d ?? props.cleared_within_7d),
+      detected_at: dateValue(props.detected_at),
+      inspected_at: dateValue(props.inspected_at),
+      cleared_at: dateValue(props.cleared_at),
+      initial_water_present: enumValue(props.initial_water_present, WATER, ['Yes','No'].includes(water_present)?water_present:'Pending','initial_water_present'),
       notes: asText(props.notes ?? props.field_notes, '')
     };
+    validateDates(c);
+    if (boolValue(props.cleared_7d ?? props.cleared_within_7d) && !withinSevenDays(c)) throw new Error('Claimed 7-day clearance requires dates and a completed action');
+    c.cleared_7d=withinSevenDays(c);
+    return c;
   }
   function zoneFor(lat, lng, bounds = BOUNDS) {
     if (!inBounds(lat, lng, bounds)) throw new Error('Point outside pilot boundary');
@@ -132,7 +211,7 @@
         ids.add('B:' + b.bottleneck_id); bottlenecks.push(b);
       } else throw new Error('Unsupported geometry: ' + g.type + ' (export points or simple polygons)');
     }
-    return {containers, bottlenecks};
+    return {containers, bottlenecks, source:parsed.canalytics?.source==='simulation'?'simulation':'imported'};
   }
   // RFC-style CSV quoting, escaped quotes, CRLF and quoted multiline cells.
   function parseCSV(text) {
@@ -161,7 +240,7 @@
     if (/^\s*[=+@-]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s.trim())) s = "'" + s;
     return '"' + s.replace(/"/g, '""') + '"';
   }
-  function joinCSV(text, containers) {
+  function joinCSV(text, containers, source, flight) {
     const rows = parseCSV(text);
     if (rows.length < 2) throw new Error('CSV has no records');
     const headers = rows.shift().map(h => h.trim().toLowerCase());
@@ -180,17 +259,28 @@
       if (!current) { unmatched.push(id); updates.set(id,null); continue; }
       const next = {...current};
       const read = (names) => { const i=pos(names); return i<0?'':row[i].trim(); };
-      let v=read(['zone_id']);
+      let v=read(['dataset_source']); if(v && source && v!==source) throw new Error('CSV dataset source differs from active dataset');
+      v=read(['flight']); if(v && flight && v!==flight) throw new Error('CSV belongs to another flight');
+      v=read(['zone_id']);
       if (v && v !== current.zone_id) throw new Error('Zone mismatch for ' + id);
       v=read(['water_present']); if(v) next.water_present=enumValue(v,WATER,'Pending','water_present');
       v=read(['larvae_confirmed','larvae_confirmed_dipper']); if(v) next.larvae_confirmed=enumValue(v,LARVAE,'Pending','larvae_confirmed');
       v=read(['action_taken']); if(v) next.action_taken=enumValue(v,ACTION,'Pending','action_taken');
-      v=read(['cleared_7d','cleared_within_7d']); if(v) next.cleared_7d=boolValue(v);
+      for (const key of ['detected_at','inspected_at','cleared_at']) {
+        const col=pos([key]);
+        if(col>=0) next[key]=dateValue(row[col]);
+      }
+      v=read(['initial_water_present']); if(v) next.initial_water_present=enumValue(v,WATER,'Pending','initial_water_present');
+      if(!['Yes','No'].includes(next.initial_water_present)&&['Yes','No'].includes(next.water_present)) next.initial_water_present=next.water_present;
+      v=read(['cleared_7d','cleared_within_7d']);
+      validateDates(next);
+      if(v && boolValue(v)!==withinSevenDays(next)) throw new Error('7-day clearance flag disagrees with dates for '+id);
+      next.cleared_7d=withinSevenDays(next);
       v=read(['notes','field_notes']); if(v) next.notes=v;
       if(next.larvae_confirmed==='Yes' && next.water_present!=='Yes') throw new Error('Larvae positive requires confirmed water for '+id);
       updates.set(id,next);
     }
     return {containers:containers.map(c=>updates.get(c.pin_id)||c),matched:[...updates.values()].filter(Boolean).length,unmatched};
   }
-  return {BOUNDS,WATER,LARVAE,ACTION,ACCESS,escapeHTML,inBounds,nextId,zoneFor,polygonArea,imageBounds,parseGeoJSON,parseCSV,csvCell,joinCSV};
+  return {BOUNDS,WATER,LARVAE,ACTION,ACCESS,escapeHTML,inBounds,nextId,zoneFor,polygonArea,imageBounds,dateValue,today,isCleared,withinSevenDays,setField,kpis,parseGeoJSON,parseCSV,csvCell,joinCSV};
 });

@@ -61,7 +61,7 @@
           <div class="flex items-center gap-2 flex-wrap">
             <h1 class="text-base font-bold tracking-tight text-white">Canalytics</h1>
             <span class="text-[11px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40">
-              Prototype Demo • Simulated Field Data
+              Prototype Demo • <span id="data-source-badge">Simulated Field Data</span>
             </span>
           </div>
           <p class="text-xs text-slate-300">
@@ -104,27 +104,27 @@
       <!-- Simulated Pilot KPI Panel -->
       <section class="bg-slate-900 border border-slate-800 rounded-xl p-4">
         <div class="flex items-center justify-between gap-2 mb-3">
-          <h2 class="text-xs font-bold uppercase tracking-wider text-slate-300">Simulated Pilot Metrics</h2>
-          <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">Simulated • 25 Houses</span>
+          <h2 class="text-xs font-bold uppercase tracking-wider text-slate-300">Pilot Metrics</h2>
+          <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30"><span id="kpi-source">Simulated</span></span>
         </div>
         <div class="grid grid-cols-2 gap-2.5">
           <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-2.5">
-            <div class="text-[11px] text-slate-400">Drone Precision &amp; Recall</div>
+            <div class="text-[11px] text-slate-400">Flagged Water Confirmation</div>
             <div id="kpi-precision" class="text-xl font-bold text-emerald-400 mt-0.5">--%</div>
             <div id="kpi-precision-sub" class="text-[10px] text-slate-400">Water confirmed</div>
-            <div class="text-[10px] text-slate-500 mt-0.5">Ref. recall ~36% (1:2.8 vs. ground)</div>
+            <div class="text-[10px] text-slate-500 mt-0.5">Recall requires an independent ground survey</div>
           </div>
           <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-2.5">
-            <div class="text-[11px] text-slate-400">7-Day Clearance</div>
+            <div class="text-[11px] text-slate-400">7-Day Baseline Cohort Clearance</div>
             <div id="kpi-clearance" class="text-xl font-bold text-sky-400 mt-0.5">--%</div>
             <div id="kpi-clearance-sub" class="text-[10px] text-slate-400">Hotspots cleared</div>
-            <div class="text-[10px] text-slate-500 mt-0.5">Simulated volunteer log</div>
+            <div class="text-[10px] text-slate-500 mt-0.5">Baseline confirmed-wet sites only</div>
           </div>
           <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-2.5">
             <div class="text-[11px] text-slate-400">Larvae-Positive (Flagged)</div>
             <div id="kpi-ci" class="text-xl font-bold text-amber-400 mt-0.5">--%</div>
             <div id="kpi-bi" class="text-[10px] text-slate-400">Flagged wet pins only</div>
-            <div class="text-[10px] text-slate-500 mt-0.5">Not a full house-to-house CI/BI</div>
+            <div class="text-[10px] text-slate-500 mt-0.5">Tested wet pins only; excludes pending</div>
           </div>
           <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-2.5">
             <div class="text-[11px] text-slate-400">Mapped Canal Area Cleared</div>
@@ -265,7 +265,7 @@
           </span>
           <span class="inline-flex items-center gap-1.5">
             <span class="w-3.5 h-3.5 rounded-full bg-slate-600 border border-dashed border-slate-200 text-[8px] font-bold text-white inline-flex items-center justify-center">✓</span>
-            Cleared (7d)
+            Verified completed
           </span>
           <span class="inline-flex items-center gap-1.5">
             <span class="w-3 h-3 rounded-sm bg-rose-500/45 border border-rose-400 inline-block"></span>
@@ -286,7 +286,7 @@
       <div class="bg-slate-900 border border-slate-800 rounded-xl p-3 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
         <div class="bg-slate-950/60 rounded-lg p-2.5 border border-slate-800">
           <div class="font-semibold text-emerald-400 mb-0.5">Sensor Honesty</div>
-          <p class="text-[11px] text-slate-400">RGB + 168mm zoom flags physical containers; thermal is microclimate context only. Every pin is dipper-checked on foot.</p>
+          <p class="text-[11px] text-slate-400">RGB + 168mm zoom flags physical containers; thermal is microclimate context only. Only safely accessible sites should be physically checked; inaccessible sites remain unverified.</p>
         </div>
         <div class="bg-slate-950/60 rounded-lg p-2.5 border border-slate-800">
           <div class="font-semibold text-sky-400 mb-0.5">Vector Ecology Split</div>
@@ -421,7 +421,7 @@
 
       <!-- Phone Bottom Bar -->
       <div class="bg-slate-900 border-t border-slate-800 px-4 py-2.5 flex items-center justify-between text-[10px] text-slate-400">
-        <span>Updates simulated dashboard</span>
+        <span>Updates local dashboard</span>
         <button id="btn-mobile-back-list" type="button" class="hidden font-semibold text-sky-400 hover:text-sky-300">All Pins</button>
       </div>
     </div>
@@ -429,10 +429,19 @@
 
   <script src="core.js"></script>
   <script>
-    const { escapeHTML: esc, inBounds, nextId, zoneFor, polygonArea, imageBounds, parseGeoJSON, joinCSV, csvCell } = Canalytics;
+    const { escapeHTML: esc, inBounds, nextId, zoneFor, polygonArea, imageBounds, isCleared, withinSevenDays, setField, kpis, parseGeoJSON, joinCSV, csvCell } = Canalytics;
     // --- Grounded Coordinates: Khlong Phra Khanong Canal Corridor, Bangkok (13.709574 N, 100.595580 E) ---
     const CENTER = [13.70957, 100.59558];
     const PILOT_BOUNDS = Canalytics.BOUNDS;
+
+    function seedDemo(c, post30=false) {
+      const newPin = c.flight_tag.startsWith('New');
+      return {...c, detected_at:newPin?'2026-01-31':'2026-01-01',
+        inspected_at:c.water_present==='Pending'?'':newPin?'2026-01-31':'2026-01-02',
+        initial_water_present:c.flight_tag.startsWith('Resolved')?'Yes':c.water_present,
+        cleared_at:c.cleared_7d?(newPin?'2026-01-31':'2026-01-05'):'',
+        zone_id:zoneFor(c.lat,c.lng)};
+    }
 
     // --- Simulated Flight 1 Baseline (Day 0: 0% cleared yet; 8/10 checked, 6 hold water, 4 larvae-positive) ---
     function createBaselineContainers() {
@@ -447,7 +456,7 @@
         { pin_id: 'KLT-008', zone_id: 'B-02', flight_tag: 'Baseline', lat: 13.70976, lng: 100.59528, habitat_type: 'Uncovered_Drum_Bucket', access_tier: 'Ground_Accessible', confidence: 'High', water_present: 'Yes', larvae_confirmed: 'No', action_taken: 'Pending', cleared_7d: false, notes: 'Household water storage jar beside white warehouse roof; slated for mesh cover.' },
         { pin_id: 'KLT-009', zone_id: 'C-03', flight_tag: 'Baseline', lat: 13.70941, lng: 100.59592, habitat_type: 'Blocked_Gutter', access_tier: 'Elevated_Roof', confidence: 'Medium', water_present: 'Pending', larvae_confirmed: 'Pending', action_taken: 'Pending', cleared_7d: false, notes: 'Canal-front timber roof gutter; scheduled for photo notice and Khet escalation.' },
         { pin_id: 'KLT-010', zone_id: 'B-03', flight_tag: 'Baseline', lat: 13.70966, lng: 100.59572, habitat_type: 'Sagging_Tarp', access_tier: 'Ground_Accessible', confidence: 'Medium', water_present: 'No', larvae_confirmed: 'No', action_taken: 'Pending', cleared_7d: false, notes: 'False positive example: dry folded tarpaulin on courtyard roof verified on foot.' }
-      ];
+      ].map(c=>seedDemo(c));
     }
 
     // --- Simulated Flight 2 Re-Survey (Day 30: resolved Flight 1 pins + 1 recurring roof pin + 3 brand-new detections) ---
@@ -462,7 +471,7 @@
         { pin_id: 'KLT-101', zone_id: 'A-04', flight_tag: 'New (Flight 2)', lat: 13.71005, lng: 100.59624, habitat_type: 'Sagging_Tarp', access_tier: 'Elevated_Roof', confidence: 'High', water_present: 'Yes', larvae_confirmed: 'No', action_taken: 'Pending', cleared_7d: false, notes: 'New Flight 2 detection: fresh canvas awning pooled rainwater after last week storm.' },
         { pin_id: 'KLT-102', zone_id: 'C-01', flight_tag: 'New (Flight 2)', lat: 13.70934, lng: 100.59492, habitat_type: 'Uncovered_Drum_Bucket', access_tier: 'Ground_Accessible', confidence: 'High', water_present: 'Yes', larvae_confirmed: 'Yes', action_taken: 'Emptied', cleared_7d: true, notes: 'New Flight 2 detection: open paint buckets left behind shophouse; emptied same day.' },
         { pin_id: 'KLT-103', zone_id: 'B-03', flight_tag: 'New (Flight 2)', lat: 13.70960, lng: 100.59562, habitat_type: 'Tire', access_tier: 'Ground_Accessible', confidence: 'Medium', water_present: 'Pending', larvae_confirmed: 'Pending', action_taken: 'Pending', cleared_7d: false, notes: 'New Flight 2 detection: two tires stacked along courtyard wall; queued for OrSorMor check.' }
-      ];
+      ].map(c=>seedDemo(c,true));
     }
 
     function createBaselineBottlenecks() {
@@ -540,10 +549,12 @@
       mode: 'baseline',
       scenarios: {
         baseline: {
+          source: 'simulation',
           containers: createBaselineContainers(),
           bottlenecks: createBaselineBottlenecks()
         },
         post30: {
+          source: 'simulation',
           containers: createPost30Containers(),
           bottlenecks: createPost30Bottlenecks()
         }
@@ -634,18 +645,18 @@
       layerContainers.clearLayers();
       containers.forEach(item => {
         const isSelected = state.selectedType === 'container' && state.selectedId === item.pin_id;
-        const baseBg = item.cleared_7d
+        const baseBg = isCleared(item)
           ? '#475569'
           : (item.access_tier === 'Ground_Accessible' ? '#10b981' : '#f59e0b');
         const borderStyle = isSelected
           ? '3px solid #38bdf8'
-          : (item.cleared_7d ? '2px dashed #e2e8f0' : '2px solid #ffffff');
+          : (isCleared(item) ? '2px dashed #e2e8f0' : '2px solid #ffffff');
         const num = item.pin_id.split('-')[1] || item.pin_id;
 
         const marker = L.marker([item.lat, item.lng], {
           icon: L.divIcon({
             className: '',
-            html: `<div class="custom-pin" style="width:26px;height:26px;background:${baseBg};border:${borderStyle};">${item.cleared_7d ? '✓' : esc(num)}</div>`,
+            html: `<div class="custom-pin" style="width:26px;height:26px;background:${baseBg};border:${borderStyle};">${isCleared(item) ? '✓' : esc(num)}</div>`,
             iconSize: [26, 26],
             iconAnchor: [13, 13]
           })
@@ -688,39 +699,39 @@
       const flightBadge = document.getElementById('map-flight-badge');
       if (flightBadge) {
         flightBadge.textContent = state.mode === 'baseline'
-          ? 'Flight 1 Baseline (Day 0) • Simulated data • WebODM + QGIS workflow'
-          : 'Flight 2 Re-Survey (Day 30) • Resolved, Recurring & New Detections';
+          ? 'Flight 1 Baseline (Day 0)'
+          : 'Flight 2 Re-Survey (Day 30)';
+        flightBadge.textContent += state.scenarios[state.mode].source==='simulation'?' • Simulation':' • Imported, not independently verified';
       }
     }
 
     // --- Simulated KPI Calculations (Zero-Denominator Guarded) ---
     function renderKPIs() {
-      const containers = currentContainers();
-      const bottlenecks = currentBottlenecks();
+      const stats = kpis(state.scenarios[state.mode],state.scenarios.baseline,state.mode);
+      const percent=(n,d)=>d?Math.round(100*n/d)+'%':'N/A';
+      document.getElementById('data-source-badge').textContent = state.scenarios[state.mode].source==='simulation'?'Simulated Field Data':'Imported Data (Unverified)';
+      document.getElementById('kpi-source').textContent = state.scenarios[state.mode].source==='simulation'?'Simulated':'Imported · Unverified';
+      document.getElementById('kpi-precision').textContent=percent(stats.detectedWet,stats.verified);
+      document.getElementById('kpi-precision-sub').textContent=stats.detectedWet+'/'+stats.verified+' first checked flags wet';
+      document.getElementById('kpi-clearance').textContent=percent(stats.completed,stats.cohort);
+      document.getElementById('kpi-clearance-sub').textContent=stats.comparable?stats.completed+'/'+stats.cohort+' baseline wet sites verified within 7 days':'Baseline dataset differs; no comparison';
+      document.getElementById('kpi-ci').textContent=percent(stats.positive,stats.tested);
+      document.getElementById('kpi-bi').textContent=stats.positive+'/'+stats.tested+' tested wet pins positive ('+(stats.wetNow-stats.tested)+' untested)';
+      document.getElementById('kpi-canal').textContent=stats.canalCleared.toFixed(1)+' m²';
+      document.getElementById('kpi-canal-sub').textContent='cleared of '+stats.canalTotal.toFixed(1)+' m² mapped';
+    }
 
-      const checked = containers.filter(c => c.water_present !== 'Pending');
-      const waterYes = checked.filter(c => c.water_present === 'Yes');
-      const larvaeYes = waterYes.filter(c => c.larvae_confirmed === 'Yes');
-      const cleared7d = containers.filter(c => c.cleared_7d);
-
-      const precision = checked.length > 0 ? Math.round((waterYes.length / checked.length) * 100) : 0;
-      const clearance = containers.length > 0 ? Math.round((cleared7d.length / containers.length) * 100) : 0;
-      const larvaeRate = waterYes.length > 0 ? Math.round((larvaeYes.length / waterYes.length) * 100) : 0;
-
-      const totalCanal = bottlenecks.reduce((acc, b) => acc + b.area_m2, 0);
-      const clearedCanal = bottlenecks.filter(b => b.cleared).reduce((acc, b) => acc + b.area_m2, 0);
-
-      document.getElementById('kpi-precision').textContent = checked.length > 0 ? `${precision}%` : 'N/A';
-      document.getElementById('kpi-precision-sub').textContent = `${waterYes.length}/${checked.length} checked hold water`;
-
-      document.getElementById('kpi-clearance').textContent = `${clearance}%`;
-      document.getElementById('kpi-clearance-sub').textContent = `${cleared7d.length}/${containers.length} pins cleared`;
-
-      document.getElementById('kpi-ci').textContent = waterYes.length > 0 ? `${larvaeRate}%` : '0%';
-      document.getElementById('kpi-bi').textContent = `${larvaeYes.length}/${waterYes.length} wet flagged pins positive`;
-
-      document.getElementById('kpi-canal').textContent = `${clearedCanal.toFixed(1)} m²`;
-      document.getElementById('kpi-canal-sub').textContent = `cleared of ${totalCanal.toFixed(1)} m² mapped`;
+    function updateField(item,key,value) {
+      try { setField(item,key,value); }
+      catch(err) { renderAll(); showToast(err.message); return; }
+      renderAll();
+    }
+    function dateFields(item,prefix) {
+      const input=(key,label)=>`<label class="block text-[11px] text-slate-300">${label}<input id="${prefix}-${key}" type="date" value="${esc(item[key]||'')}" class="block w-full bg-slate-900 border border-slate-700 rounded-md px-2 py-1 text-slate-100"></label>`;
+      return `<div class="space-y-2">${input('detected_at','Detection date')}${input('inspected_at','Inspection date')}${input('cleared_at','Verified completion date (optional)')}</div>`;
+    }
+    function bindDates(item,prefix) {
+      ['detected_at','inspected_at','cleared_at'].forEach(key=>document.getElementById(prefix+'-'+key).addEventListener('change',e=>updateField(item,key,e.target.value)));
     }
 
     // --- Inspector / List Renderer ---
@@ -760,14 +771,15 @@
           </div>
 
           <div class="p-3 rounded-lg bg-slate-950 border border-emerald-500/30 space-y-3">
-            <div class="font-bold text-emerald-400 uppercase tracking-wider text-[11px]">4-Field Ground-Truthing Log (Simulated)</div>
+            <div class="font-bold text-emerald-400 uppercase tracking-wider text-[11px]">4-Field Ground-Truthing Log</div>
 
             <div>
               <label class="block text-[11px] text-slate-400 mb-1" for="field-water">1. Water Present (On-Foot Check)?</label>
               <select id="field-water" class="w-full bg-slate-900 border border-slate-700 rounded-md px-2.5 py-1.5 text-xs text-slate-100">
                 <option value="Pending" ${item.water_present === 'Pending' ? 'selected' : ''}>Pending Ground Check</option>
                 <option value="Yes" ${item.water_present === 'Yes' ? 'selected' : ''}>Yes — Standing Water Confirmed</option>
-                <option value="No" ${item.water_present === 'No' ? 'selected' : ''}>No — Dry / False Positive</option>
+                <option value="No" ${item.water_present === 'No' ? 'selected' : ''}>No — Dry at inspection</option>
+                  <option value="Inaccessible" ${item.water_present === 'Inaccessible' ? 'selected' : ''}>Inaccessible — not verified</option>
               </select>
             </div>
 
@@ -777,6 +789,7 @@
                 <option value="Pending" ${item.larvae_confirmed === 'Pending' ? 'selected' : ''}>Pending Dipper Check</option>
                 <option value="Yes" ${item.larvae_confirmed === 'Yes' ? 'selected' : ''}>Yes — Positive Larvae Found</option>
                 <option value="No" ${item.larvae_confirmed === 'No' ? 'selected' : ''}>No — Larvae Absent</option>
+                  <option value="Inaccessible" ${item.larvae_confirmed === 'Inaccessible' ? 'selected' : ''}>Inaccessible — not verified</option>
               </select>
             </div>
 
@@ -791,31 +804,19 @@
               </select>
             </div>
 
+            ${dateFields(item,'field')}
             <label class="flex items-center gap-2 pt-1 cursor-pointer">
-              <input id="field-cleared" type="checkbox" ${item.cleared_7d ? 'checked' : ''} class="rounded border-slate-600 bg-slate-800 text-emerald-500" />
-              <span class="text-xs text-slate-200 font-medium">4. Logged as Cleared within 7 Days</span>
+              <input id="field-cleared" type="checkbox" ${isCleared(item) ? 'checked' : ''} class="rounded border-slate-600 bg-slate-800 text-emerald-500" />
+              <span class="text-xs text-slate-200 font-medium">4. Verified completed intervention (dates determine 7-day metric)</span>
             </label>
           </div>
         `;
 
-        document.getElementById('field-water').addEventListener('change', e => {
-          item.water_present = e.target.value;
-          if (item.water_present === 'No') item.larvae_confirmed = 'No';
-          renderAll();
-        });
-        document.getElementById('field-larvae').addEventListener('change', e => {
-          item.larvae_confirmed = e.target.value;
-          if (item.larvae_confirmed === 'Yes') item.water_present = 'Yes';
-          renderAll();
-        });
-        document.getElementById('field-action').addEventListener('change', e => {
-          item.action_taken = e.target.value;
-          renderAll();
-        });
-        document.getElementById('field-cleared').addEventListener('change', e => {
-          item.cleared_7d = e.target.checked;
-          renderAll();
-        });
+        document.getElementById('field-water').addEventListener('change', e => updateField(item,'water_present',e.target.value));
+        document.getElementById('field-larvae').addEventListener('change', e => updateField(item,'larvae_confirmed',e.target.value));
+        document.getElementById('field-action').addEventListener('change', e => updateField(item,'action_taken',e.target.value));
+        document.getElementById('field-cleared').addEventListener('change', e => updateField(item,'cleared',e.target.checked));
+        bindDates(item,'field');
         return;
       }
 
@@ -855,7 +856,7 @@
 
       let html = '<div class="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Layer A: Suspect Containers</div>';
       containers.forEach(c => {
-        const dot = c.cleared_7d ? 'bg-slate-400 border border-dashed border-white' : (c.access_tier === 'Ground_Accessible' ? 'bg-emerald-500' : 'bg-amber-500');
+        const dot = isCleared(c) ? 'bg-slate-400 border border-dashed border-white' : (c.access_tier === 'Ground_Accessible' ? 'bg-emerald-500' : 'bg-amber-500');
         const flightBadge = c.flight_tag && c.flight_tag !== 'Baseline'
           ? `<span class="text-[9px] px-1 py-0.5 rounded ${c.flight_tag.startsWith('New') ? 'bg-sky-500/20 text-sky-300' : c.flight_tag === 'Recurring' ? 'bg-rose-500/20 text-rose-300' : 'bg-slate-800 text-slate-400'}">${esc(c.flight_tag)}</span>`
           : '';
@@ -870,8 +871,8 @@
               </div>
               <div class="text-[11px] text-slate-400 truncate">${esc(c.habitat_type.replace(/_/g, ' '))}</div>
             </div>
-            <span class="text-[10px] px-1.5 py-0.5 rounded shrink-0 ${c.cleared_7d ? 'bg-slate-700 text-slate-200' : 'bg-slate-800 text-amber-300'}">
-              ${c.cleared_7d ? '✓ Cleared' : c.water_present === 'Pending' ? 'Unchecked' : 'Active'}
+            <span class="text-[10px] px-1.5 py-0.5 rounded shrink-0 ${isCleared(c) ? 'bg-slate-700 text-slate-200' : 'bg-slate-800 text-amber-300'}">
+              ${isCleared(c) ? '✓ Cleared' : c.water_present === 'Pending' ? 'Unchecked' : 'Active'}
             </span>
           </button>
         `;
@@ -927,7 +928,7 @@
       if (langBtn) langBtn.textContent = bi ? 'EN + ไทย' : 'EN Only';
       if (subEl) subEl.textContent = bi ? 'อสม. / OrSorMor Volunteer Pin Package' : 'Mobile GPS Pin Package • OrSorMor / Volunteer';
 
-      const clearedCount = containers.filter(c => c.cleared_7d).length;
+      const clearedCount = containers.filter(c => isCleared(c)).length;
       progEl.textContent = bi ? `${clearedCount}/${containers.length} กำจัดแล้ว • Cleared` : `${clearedCount}/${containers.length} Cleared`;
 
       ['all', 'ground', 'pending'].forEach(f => {
@@ -949,7 +950,7 @@
           <div class="p-3 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
             <div class="flex items-center justify-between">
               <span class="font-bold text-white text-sm">${esc(item.pin_id)} • Zone ${esc(item.zone_id)}</span>
-              <span class="text-[10px] px-2 py-0.5 rounded-full font-semibold ${item.cleared_7d ? 'bg-slate-700 text-slate-200' : 'bg-amber-500/20 text-amber-300'}">${item.cleared_7d ? (bi ? '✓ กำจัดแล้ว / Cleared' : 'Cleared ✓') : (bi ? 'รอตรวจสอบ / Needs Action' : 'Needs Action')}</span>
+              <span class="text-[10px] px-2 py-0.5 rounded-full font-semibold ${isCleared(item) ? 'bg-slate-700 text-slate-200' : 'bg-amber-500/20 text-amber-300'}">${isCleared(item) ? (bi ? '✓ กำจัดแล้ว / Cleared' : 'Cleared ✓') : (bi ? 'รอตรวจสอบ / Needs Action' : 'Needs Action')}</span>
             </div>
             <div class="text-xs font-semibold text-sky-300">${esc(item.habitat_type.replace(/_/g, ' '))}</div>
             <div class="text-[11px] text-slate-400">GPS: ${item.lat.toFixed(5)}, ${item.lng.toFixed(5)} • Confidence: ${esc(item.confidence)}</div>
@@ -961,11 +962,12 @@
           </div>
 
           <div class="p-3 rounded-xl bg-slate-900 border border-emerald-500/30 space-y-2.5">
-            <div class="text-[10px] font-bold uppercase tracking-wider text-emerald-400">${bi ? 'แบบบันทึกสำรวจลูกน้ำ / Dipper Check (Simulated)' : 'Field Dipper Check (Simulated)'}</div>
+            <div class="text-[10px] font-bold uppercase tracking-wider text-emerald-400">${bi ? 'แบบบันทึกสำรวจลูกน้ำ / Dipper Check' : 'Field Dipper Check'}</div>
             <div class="grid grid-cols-2 gap-2">
               <button id="mob-water-yes" type="button" class="py-2 rounded-lg text-[11px] font-semibold border ${item.water_present === 'Yes' ? 'bg-sky-600 border-sky-400 text-white' : 'bg-slate-950 border-slate-700 text-slate-300'}">${bi ? 'มีน้ำขัง / Water: Yes' : 'Water: Yes'}</button>
               <button id="mob-water-no" type="button" class="py-2 rounded-lg text-[11px] font-semibold border ${item.water_present === 'No' ? 'bg-slate-700 border-slate-400 text-white' : 'bg-slate-950 border-slate-700 text-slate-300'}">${bi ? 'แห้ง / Water: No' : 'Water: No (Dry)'}</button>
             </div>
+            <button id="mob-water-inaccessible" type="button" class="w-full py-2 rounded-lg border border-slate-700 text-slate-300">${bi?'เข้าไม่ถึง / Inaccessible':'Inaccessible / not verified'}</button>
             <div class="grid grid-cols-2 gap-2">
               <button id="mob-larvae-yes" type="button" class="py-2 rounded-lg text-[11px] font-semibold border ${item.larvae_confirmed === 'Yes' ? 'bg-rose-600 border-rose-400 text-white' : 'bg-slate-950 border-slate-700 text-slate-300'}">${bi ? 'พบลูกน้ำ / Positive' : 'Larvae: Positive'}</button>
               <button id="mob-larvae-no" type="button" class="py-2 rounded-lg text-[11px] font-semibold border ${item.larvae_confirmed === 'No' ? 'bg-emerald-700 border-emerald-400 text-white' : 'bg-slate-950 border-slate-700 text-slate-300'}">${bi ? 'ไม่พบ / Negative' : 'Larvae: Negative'}</button>
@@ -977,8 +979,9 @@
               <option value="Bti_Applied" ${item.action_taken === 'Bti_Applied' ? 'selected' : ''}>Action: Bti Applied / ใส่ทรายหรือ Bti</option>
               <option value="Escalated_to_Khet" ${item.action_taken === 'Escalated_to_Khet' ? 'selected' : ''}>Action: Escalated to Khet / แจ้งสำนักงานเขต</option>
             </select>
-            <button id="mob-toggle-cleared" type="button" class="w-full py-2.5 rounded-xl text-xs font-bold transition ${item.cleared_7d ? 'bg-emerald-600 text-white' : 'bg-slate-800 hover:bg-emerald-600 text-emerald-300 hover:text-white border border-emerald-500/40'}">
-              ${item.cleared_7d ? (bi ? '✓ บันทึกกำจัดแล้ว (แตะเพื่อยกเลิก) / Cleared' : '✓ Logged as Cleared (Tap to Undo)') : (bi ? 'บันทึกว่ากำจัดแล้ว / Mark Pin Cleared ✓' : 'Mark Pin Cleared ✓')}
+            ${dateFields(item,'mob')}
+            <button id="mob-toggle-cleared" type="button" class="w-full py-2.5 rounded-xl text-xs font-bold transition ${isCleared(item) ? 'bg-emerald-600 text-white' : 'bg-slate-800 hover:bg-emerald-600 text-emerald-300 hover:text-white border border-emerald-500/40'}">
+              ${isCleared(item) ? (bi ? '✓ บันทึกกำจัดแล้ว (แตะเพื่อยกเลิก) / Cleared' : '✓ Logged as Cleared (Tap to Undo)') : (bi ? 'บันทึกว่ากำจัดแล้ว / Mark Pin Cleared ✓' : 'Mark Pin Cleared ✓')}
             </button>
           </div>
         `;
@@ -990,24 +993,21 @@
           modalEl.classList.add('hidden');
           renderAll();
         });
-        document.getElementById('mob-water-yes').addEventListener('click', () => { item.water_present = 'Yes'; renderAll(); });
-        document.getElementById('mob-water-no').addEventListener('click', () => { item.water_present = 'No'; item.larvae_confirmed = 'No'; renderAll(); });
-        document.getElementById('mob-larvae-yes').addEventListener('click', () => { item.larvae_confirmed = 'Yes'; item.water_present = 'Yes'; renderAll(); });
-        document.getElementById('mob-larvae-no').addEventListener('click', () => { item.larvae_confirmed = 'No'; renderAll(); });
-        document.getElementById('mob-action-select').addEventListener('change', e => { item.action_taken = e.target.value; renderAll(); });
-        document.getElementById('mob-toggle-cleared').addEventListener('click', () => {
-          item.cleared_7d = !item.cleared_7d;
-          if (item.cleared_7d && item.action_taken === 'Pending') item.action_taken = isRoof ? 'Escalated_to_Khet' : 'Emptied';
-          renderAll();
-          showToast(`${esc(item.pin_id)} updated in simulated log`);
-        });
+        document.getElementById('mob-water-yes').addEventListener('click', () => updateField(item,'water_present','Yes'));
+        document.getElementById('mob-water-no').addEventListener('click', () => updateField(item,'water_present','No'));
+        document.getElementById('mob-water-inaccessible').addEventListener('click', () => updateField(item,'water_present','Inaccessible'));
+        document.getElementById('mob-larvae-yes').addEventListener('click', () => updateField(item,'larvae_confirmed','Yes'));
+        document.getElementById('mob-larvae-no').addEventListener('click', () => updateField(item,'larvae_confirmed','No'));
+        document.getElementById('mob-action-select').addEventListener('change', e => updateField(item,'action_taken',e.target.value));
+        document.getElementById('mob-toggle-cleared').addEventListener('click', () => updateField(item,'cleared',!isCleared(item)));
+        bindDates(item,'mob');
         return;
       }
 
       backBtn.classList.add('hidden');
       const filtered = containers.filter(c => {
         if (state.mobileFilter === 'ground') return c.access_tier === 'Ground_Accessible';
-        if (state.mobileFilter === 'pending') return !c.cleared_7d;
+        if (state.mobileFilter === 'pending') return !isCleared(c);
         return true;
       });
 
@@ -1030,8 +1030,8 @@
               </div>
               <div class="text-[11px] text-slate-300 truncate">${esc(c.habitat_type.replace(/_/g, ' '))}</div>
             </div>
-            <span class="text-[10px] font-bold px-2 py-1 rounded-lg shrink-0 ${c.cleared_7d ? 'bg-slate-700 text-slate-200' : 'bg-slate-800 text-emerald-300'}">
-              ${c.cleared_7d ? '✓ Done' : (bi ? 'ตรวจ ›' : 'Inspect ›')}
+            <span class="text-[10px] font-bold px-2 py-1 rounded-lg shrink-0 ${isCleared(c) ? 'bg-slate-700 text-slate-200' : 'bg-slate-800 text-emerald-300'}">
+              ${isCleared(c) ? '✓ Done' : (bi ? 'ตรวจ ›' : 'Inspect ›')}
             </span>
           </button>
         `;
@@ -1161,11 +1161,13 @@
 
     document.getElementById('btn-reset-demo').addEventListener('click', () => {
       state.scenarios.baseline = {
-        containers: createBaselineContainers(),
+        source: 'simulation',
+          containers: createBaselineContainers(),
         bottlenecks: createBaselineBottlenecks()
       };
       state.scenarios.post30 = {
-        containers: createPost30Containers(),
+        source: 'simulation',
+          containers: createPost30Containers(),
         bottlenecks: createPost30Bottlenecks()
       };
       state.selectedType = null;
@@ -1220,7 +1222,7 @@
         water_present: 'Pending',
         larvae_confirmed: 'Pending',
         action_taken: 'Pending',
-        cleared_7d: false,
+        detected_at: '', inspected_at: '', cleared_at: '', initial_water_present: 'Pending', cleared_7d: false,
         notes: 'Manually digitized hotspot from imagery.'
       };
       containers.push(newPin);
@@ -1244,7 +1246,9 @@
       reader.onload = ev => {
         if (mode !== state.mode) { showToast('Flight changed; import cancelled'); return; }
         try {
-          const imported = parseGeoJSON(JSON.parse(ev.target.result));
+          const parsed=JSON.parse(ev.target.result);
+          if (parsed.canalytics?.flight && parsed.canalytics.flight!==state.mode) throw new Error('GeoJSON belongs to another flight');
+          const imported = parseGeoJSON(parsed);
           if (!imported.containers.length && !imported.bottlenecks.length) throw new Error('GeoJSON has no usable features');
           if (!window.confirm('Replace both layers in the active flight with this imported dataset? Export existing work first.')) return;
           state.scenarios[state.mode] = imported;
@@ -1356,7 +1360,8 @@
             water_present: c.water_present,
             larvae_confirmed: c.larvae_confirmed,
             action_taken: c.action_taken,
-            cleared_7d: c.cleared_7d,
+            cleared_7d: withinSevenDays(c),
+            detected_at:c.detected_at, inspected_at:c.inspected_at, cleared_at:c.cleared_at, initial_water_present:c.initial_water_present,
             notes: c.notes
           },
           geometry: { type: 'Point', coordinates: [c.lng, c.lat] }
@@ -1377,16 +1382,16 @@
           }
         }))
       ];
-      const geojson = JSON.stringify({ type: 'FeatureCollection', features }, null, 2);
+      const geojson = JSON.stringify({ type: 'FeatureCollection', canalytics:{source:state.scenarios[state.mode].source,flight:state.mode}, features }, null, 2);
       triggerDownload('canalytics_hotspots.geojson', geojson, 'application/geo+json');
       showToast('Exported canalytics_hotspots.geojson for QGIS / QField');
     });
 
     document.getElementById('btn-export-csv').addEventListener('click', () => {
-      const header = 'pin_id,zone_id,habitat_type,access_tier,confidence,water_present,larvae_confirmed,action_taken,cleared_7d,notes';
+      const header = 'pin_id,zone_id,habitat_type,access_tier,confidence,water_present,larvae_confirmed,action_taken,cleared_7d,detected_at,inspected_at,cleared_at,initial_water_present,notes,dataset_source,flight';
       const rows = currentContainers().map(c => [
         c.pin_id, c.zone_id, c.habitat_type, c.access_tier, c.confidence,
-        c.water_present, c.larvae_confirmed, c.action_taken, c.cleared_7d, c.notes || ''
+        c.water_present, c.larvae_confirmed, c.action_taken, withinSevenDays(c), c.detected_at, c.inspected_at, c.cleared_at, c.initial_water_present, c.notes || '',state.scenarios[state.mode].source,state.mode
       ].map(csvCell).join(','));
       triggerDownload('canalytics_ground_log.csv', [header, ...rows].join('\n'), 'text/csv');
       showToast('Exported canalytics_ground_log.csv');
@@ -1408,7 +1413,7 @@
       reader.onload = ev => {
         if (mode !== state.mode) { showToast('Flight changed; import cancelled'); return; }
         try {
-          const result = joinCSV(ev.target.result, currentContainers());
+          const result = joinCSV(ev.target.result, currentContainers(), state.scenarios[state.mode].source, state.mode);
           if (result.unmatched.length) throw new Error(`Unmatched pins: ${result.unmatched.slice(0, 5).join(', ')}`);
           state.scenarios[state.mode].containers = result.containers;
           renderAll();
