@@ -69,7 +69,7 @@
   }
   function isCleared(c) {
     return !!c.cleared_at && !!c.detected_at && !!c.inspected_at &&
-      c.cleared_at>=c.detected_at && c.cleared_at>=c.inspected_at && COMPLETED_ACTIONS.includes(c.action_taken);
+      c.cleared_at>=c.detected_at && c.cleared_at>=c.inspected_at && ['Yes','No'].includes(c.water_present) && COMPLETED_ACTIONS.includes(c.action_taken);
   }
   function withinSevenDays(c) {
     return isCleared(c) && (Date.parse(c.cleared_at)-Date.parse(c.detected_at))/86400000<=7;
@@ -83,16 +83,20 @@
     const next={...c};
     if(['detected_at','inspected_at','cleared_at'].includes(key)) {
       next[key]=dateValue(value);
+    } else if(key==='initial_water_present') {
+      next.initial_water_present=enumValue(value,WATER,'Pending','initial_water_present');
+      if(['Yes','No'].includes(next.initial_water_present)) next.inspected_at ||= now;
     } else if(key==='water_present') {
       next.water_present=enumValue(value,WATER,'Pending','water_present');
       if(next.water_present==='No') next.larvae_confirmed='No';
-      if(['Pending','Inaccessible'].includes(next.water_present)) next.larvae_confirmed=next.water_present;
+      if(['Pending','Inaccessible'].includes(next.water_present)) { next.larvae_confirmed=next.water_present; next.cleared_at=''; }
       if(['Yes','No'].includes(next.water_present)) {
         next.inspected_at ||= now;
         if(!['Yes','No'].includes(next.initial_water_present)) next.initial_water_present=next.water_present;
       }
     } else if(key==='larvae_confirmed') {
       next.larvae_confirmed=enumValue(value,LARVAE,'Pending','larvae_confirmed');
+      if(next.larvae_confirmed==='No' && next.water_present==='Yes') next.inspected_at ||= now;
       if(next.larvae_confirmed==='Yes') {
         next.water_present='Yes'; next.inspected_at ||= now; if(!['Yes','No'].includes(next.initial_water_present)) next.initial_water_present='Yes';
       }
@@ -110,13 +114,13 @@
     const items=scenario.containers;
     // Detection confirmation is not equivalent to precision/recall: only freshly flagged and checked sites.
     const detections=items.filter(c=>!String(c.flight_tag).startsWith('Resolved'));
-    const checked=detections.filter(c=>['Yes','No'].includes(c.initial_water_present));
+    const checked=detections.filter(c=>c.inspected_at && ['Yes','No'].includes(c.initial_water_present));
     const wet=checked.filter(c=>c.initial_water_present==='Yes');
     const wetNow=items.filter(c=>c.water_present==='Yes');
-    const tested=wetNow.filter(c=>['Yes','No'].includes(c.larvae_confirmed));
+    const tested=wetNow.filter(c=>c.inspected_at && ['Yes','No'].includes(c.larvae_confirmed));
     const positive=tested.filter(c=>c.larvae_confirmed==='Yes');
     const comparable=mode==='baseline'||scenario.source===baseline.source;
-    const cohort=comparable?baseline.containers.filter(c=>c.initial_water_present==='Yes'):[];
+    const cohort=comparable?baseline.containers.filter(c=>c.detected_at && c.inspected_at && c.initial_water_present==='Yes'):[];
     const completed=cohort.filter(original=>{
       const current=items.find(c=>c.pin_id===original.pin_id && Math.abs(c.lat-original.lat)<0.00005 && Math.abs(c.lng-original.lng)<0.00005);
       return current && current.detected_at===original.detected_at && withinSevenDays(current);
@@ -159,7 +163,7 @@
   }
   // Local equirectangular projection, appropriate for this ~200m pilot, not global polygons.
   function polygonArea(coords) {
-    if (coords.length < 3) throw new Error('Polygon needs 3 vertices');
+    if (coords.length < 3 || coords.length > 1000) throw new Error('Polygon needs 3–1000 vertices');
     const lat0=coords[0][0], lng0=coords[0][1], rad=Math.PI/180, R=6371008.8;
     const xy=coords.map(([lat,lng])=>[(lng-lng0)*rad*R*Math.cos(lat0*rad),(lat-lat0)*rad*R]);
     const cross=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
@@ -173,7 +177,7 @@
       if(overlap && cross(a,b,c)*cross(a,b,d)<=0 && cross(c,d,a)*cross(c,d,b)<=0) throw new Error('Self-intersecting polygon');
     }
     const area=Math.abs(xy.reduce((sum,p,i)=>{const q=xy[(i+1)%xy.length];return sum+p[0]*q[1]-q[0]*p[1];},0))/2;
-    if (!Number.isFinite(area)||area<=0) throw new Error('Invalid polygon area');
+    if (!Number.isFinite(area)||area<0.05) throw new Error('Invalid polygon area');
     return Math.round(area*10)/10;
   }
   function imageBounds(value) {
@@ -186,11 +190,13 @@
   function parseGeoJSON(parsed, bounds = BOUNDS) {
     if (!parsed || parsed.type !== 'FeatureCollection' || !Array.isArray(parsed.features)) throw new Error('Expected a GeoJSON FeatureCollection');
     if (parsed.features.length > 10000) throw new Error('Maximum 10,000 features per import');
-    const containers = [], bottlenecks = [], ids = new Set();
+    const containers = [], bottlenecks = [], ids = new Set(), sources=new Set();
     for (const [idx, feature] of parsed.features.entries()) {
       if (!feature || feature.type !== 'Feature' || !feature.geometry) throw new Error('Invalid feature ' + (idx + 1));
       const p = feature.properties ?? {};
       if (typeof p !== 'object' || Array.isArray(p)) throw new Error('Invalid feature properties');
+      if(p.dataset_source) sources.add(String(p.dataset_source));
+      else sources.add('unlabelled');
       const g = feature.geometry;
       if (g.type === 'Point') {
         if (p.layer && p.layer !== 'suspect_containers') throw new Error('Point layer is not suspect_containers');
@@ -211,7 +217,10 @@
         ids.add('B:' + b.bottleneck_id); bottlenecks.push(b);
       } else throw new Error('Unsupported geometry: ' + g.type + ' (export points or simple polygons)');
     }
-    return {containers, bottlenecks, source:parsed.canalytics?.source==='simulation'?'simulation':'imported'};
+    if(sources.has('simulation') && sources.size>1) throw new Error('Do not mix simulated and unlabelled/imported features');
+    const source=parsed.canalytics?.source==='simulation'||(sources.size===1&&sources.has('simulation'))?'simulation':'imported';
+    if(parsed.canalytics?.source==='imported' && source==='simulation') throw new Error('Conflicting dataset provenance');
+    return {containers, bottlenecks, source};
   }
   // RFC-style CSV quoting, escaped quotes, CRLF and quoted multiline cells.
   function parseCSV(text) {

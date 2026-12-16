@@ -274,11 +274,11 @@
           </span>
           <span class="inline-flex items-center gap-1.5">
             <span class="w-3 h-3 rounded-sm bg-rose-500/45 border border-rose-400 inline-block"></span>
-            Canal Plastic: High Severity
+            Canal Waste: High Severity
           </span>
           <span class="inline-flex items-center gap-1.5">
             <span class="w-3 h-3 rounded-sm bg-sky-500/45 border border-sky-400 inline-block"></span>
-            Canal Plastic: Med/Low
+            Canal Waste: Med/Low
           </span>
           <span class="inline-flex items-center gap-1.5">
             <span class="w-3 h-3 rounded-sm bg-emerald-500/25 border border-emerald-400 inline-block"></span>
@@ -439,7 +439,7 @@
     const CENTER = [13.70957, 100.59558];
     const PILOT_BOUNDS = Canalytics.BOUNDS;
 
-    function seedDemo(c, post30=false) {
+    function seedDemo(c) {
       const newPin = c.flight_tag.startsWith('New');
       return {...c, detected_at:newPin?'2026-01-31':'2026-01-01',
         inspected_at:c.water_present==='Pending'?'':newPin?'2026-01-31':'2026-01-02',
@@ -476,7 +476,7 @@
         { pin_id: 'KLT-101', zone_id: 'A-04', flight_tag: 'New (Flight 2)', lat: 13.71005, lng: 100.59624, habitat_type: 'Sagging_Tarp', access_tier: 'Elevated_Roof', confidence: 'High', water_present: 'Yes', larvae_confirmed: 'No', action_taken: 'Pending', cleared_7d: false, notes: 'New Flight 2 detection: fresh canvas awning pooled rainwater after last week storm.' },
         { pin_id: 'KLT-102', zone_id: 'C-01', flight_tag: 'New (Flight 2)', lat: 13.70934, lng: 100.59492, habitat_type: 'Uncovered_Drum_Bucket', access_tier: 'Ground_Accessible', confidence: 'High', water_present: 'Yes', larvae_confirmed: 'Yes', action_taken: 'Emptied', cleared_7d: true, notes: 'New Flight 2 detection: open paint buckets left behind shophouse; emptied same day.' },
         { pin_id: 'KLT-103', zone_id: 'B-03', flight_tag: 'New (Flight 2)', lat: 13.70960, lng: 100.59562, habitat_type: 'Tire', access_tier: 'Ground_Accessible', confidence: 'Medium', water_present: 'Pending', larvae_confirmed: 'Pending', action_taken: 'Pending', cleared_7d: false, notes: 'New Flight 2 detection: two tires stacked along courtyard wall; queued for OrSorMor check.' }
-      ].map(c=>seedDemo(c,true));
+      ].map(c=>seedDemo(c));
     }
 
     function createBaselineBottlenecks() {
@@ -775,10 +775,10 @@
     }
     function dateFields(item,prefix) {
       const input=(key,label)=>`<label class="block text-[11px] text-slate-300">${label}<input id="${prefix}-${key}" type="date" value="${esc(item[key]||'')}" class="block w-full bg-slate-900 border border-slate-700 rounded-md px-2 py-1 text-slate-100"></label>`;
-      return `<div class="space-y-2">${input('detected_at','Detection date')}${input('inspected_at','Inspection date')}${input('cleared_at','Verified completion date (optional)')}</div>`;
+      return `<div class="space-y-2"><label class="block text-[11px] text-slate-300">First check result (for detection metric)<select id="${prefix}-initial_water_present" class="block w-full bg-slate-900 border border-slate-700 rounded-md px-2 py-1 text-slate-100">${['Pending','Yes','No','Inaccessible'].map(v=>`<option ${item.initial_water_present===v?'selected':''}>${v}</option>`).join('')}</select></label>${input('detected_at','Detection date')}${input('inspected_at','Inspection date')}${input('cleared_at','Verified completion date (optional)')}</div>`;
     }
     function bindDates(item,prefix) {
-      ['detected_at','inspected_at','cleared_at'].forEach(key=>document.getElementById(prefix+'-'+key).addEventListener('change',e=>updateField(item,key,e.target.value)));
+      ['initial_water_present','detected_at','inspected_at','cleared_at'].forEach(key=>document.getElementById(prefix+'-'+key).addEventListener('change',e=>updateField(item,key,e.target.value)));
     }
 
     // --- Inspector / List Renderer ---
@@ -1210,6 +1210,8 @@
     document.getElementById('btn-reset-demo').addEventListener('click', () => {
       if(!window.confirm('Reset BOTH flights to simulated defaults and erase local saved field data? Export a backup first.')) return;
       state.saveImported=false; document.getElementById('save-imported').checked=false;
+      if(state.dropPinMode) document.getElementById('btn-drop-pin').click();
+      document.getElementById('btn-clear-overlay').click();
       try{localStorage.removeItem(STORAGE_KEY);}catch(err){}
       state.scenarios.baseline = {
         source: 'simulation',
@@ -1403,6 +1405,7 @@
           type: 'Feature',
           properties: {
             layer: 'suspect_containers',
+            dataset_source:state.scenarios[state.mode].source,
             pin_id: c.pin_id,
             zone_id: c.zone_id,
             flight_tag: c.flight_tag || '',
@@ -1422,6 +1425,7 @@
           type: 'Feature',
           properties: {
             layer: 'canal_bottlenecks',
+            dataset_source:state.scenarios[state.mode].source,
             bottleneck_id: b.bottleneck_id,
             area_m2: b.area_m2,
             severity: b.severity,

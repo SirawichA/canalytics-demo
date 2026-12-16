@@ -1,0 +1,490 @@
+{
+  "type": "FeatureCollection",
+  "canalytics": {
+    "source": "simulation",
+    "flight": "baseline"
+  },
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "pin_id": "KLT-001",
+        "zone_id": "A-02",
+        "flight_tag": "Baseline",
+        "lat": 13.71014,
+        "lng": 100.59522,
+        "habitat_type": "Uncovered_Drum_Bucket",
+        "access_tier": "Ground_Accessible",
+        "confidence": "High",
+        "water_present": "Yes",
+        "larvae_confirmed": "Yes",
+        "action_taken": "Pending",
+        "cleared_7d": false,
+        "notes": "Blue 200L rainwater drum beside north-bank alley; tele-zoom confirmed open rim.",
+        "detected_at": "2026-01-01",
+        "inspected_at": "2026-01-02",
+        "initial_water_present": "Yes",
+        "cleared_at": "",
+        "layer": "suspect_containers",
+        "dataset_source": "simulation"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          100.59522,
+          13.71014
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "pin_id": "KLT-002",
+        "zone_id": "A-03",
+        "flight_tag": "Baseline",
+        "lat": 13.71006,
+        "lng": 100.59575,
+        "habitat_type": "Blocked_Gutter",
+        "access_tier": "Elevated_Roof",
+        "confidence": "High",
+        "water_present": "Yes",
+        "larvae_confirmed": "Yes",
+        "action_taken": "Escalated_to_Khet",
+        "cleared_7d": false,
+        "notes": "2nd-story zinc roof gutter clogged with leaves; photo notice issued to homeowner (no climbing).",
+        "detected_at": "2026-01-01",
+        "inspected_at": "2026-01-02",
+        "initial_water_present": "Yes",
+        "cleared_at": "",
+        "layer": "suspect_containers",
+        "dataset_source": "simulation"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          100.59575,
+          13.71006
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "pin_id": "KLT-003",
+        "zone_id": "B-04",
+        "flight_tag": "Baseline",
+        "lat": 13.70976,
+        "lng": 100.5962,
+        "habitat_type": "Tire",
+        "access_tier": "Ground_Accessible",
+        "confidence": "High",
+        "water_present": "Yes",
+        "larvae_confirmed": "Yes",
+        "action_taken": "Pending",
+        "cleared_7d": false,
+        "notes": "Stack of 4 discarded motorbike tires behind canal-side repair stall.",
+        "detected_at": "2026-01-01",
+        "inspected_at": "2026-01-02",
+        "initial_water_present": "Yes",
+        "cleared_at": "",
+        "layer": "suspect_containers",
+        "dataset_source": "simulation"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          100.5962,
+          13.70976
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "pin_id": "KLT-004",
+        "zone_id": "B-01",
+        "flight_tag": "Baseline",
+        "lat": 13.70986,
+        "lng": 100.59496,
+        "habitat_type": "Sagging_Tarp",
+        "access_tier": "Elevated_Roof",
+        "confidence": "High",
+        "water_present": "Yes",
+        "larvae_confirmed": "No",
+        "action_taken": "Pending",
+        "cleared_7d": false,
+        "notes": "Blue plastic roof tarp holding rainwater pocket; homeowner contacted.",
+        "detected_at": "2026-01-01",
+        "inspected_at": "2026-01-02",
+        "initial_water_present": "Yes",
+        "cleared_at": "",
+        "layer": "suspect_containers",
+        "dataset_source": "simulation"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          100.59496,
+          13.70986
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "pin_id": "KLT-005",
+        "zone_id": "C-02",
+        "flight_tag": "Baseline",
+        "lat": 13.70928,
+        "lng": 100.59534,
+        "habitat_type": "Flooded_Vacant_Lot",
+        "access_tier": "Ground_Accessible",
+        "confidence": "High",
+        "water_present": "Yes",
+        "larvae_confirmed": "Yes",
+        "action_taken": "Pending",
+        "cleared_7d": false,
+        "notes": "Overgrown canal-edge lot flagged via RGB ExG index; scheduled for Bti under health center guidance.",
+        "detected_at": "2026-01-01",
+        "inspected_at": "2026-01-02",
+        "initial_water_present": "Yes",
+        "cleared_at": "",
+        "layer": "suspect_containers",
+        "dataset_source": "simulation"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          100.59534,
+          13.70928
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "pin_id": "KLT-006",
+        "zone_id": "A-04",
+        "flight_tag": "Baseline",
+        "lat": 13.71016,
+        "lng": 100.59614,
+        "habitat_type": "Uncovered_Drum_Bucket",
+        "access_tier": "Ground_Accessible",
+        "confidence": "Medium",
+        "water_present": "No",
+        "larvae_confirmed": "No",
+        "action_taken": "Pending",
+        "cleared_7d": false,
+        "notes": "False positive example: dark shadow inside dry bucket confirmed empty on foot.",
+        "detected_at": "2026-01-01",
+        "inspected_at": "2026-01-02",
+        "initial_water_present": "No",
+        "cleared_at": "",
+        "layer": "suspect_containers",
+        "dataset_source": "simulation"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          100.59614,
+          13.71016
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "pin_id": "KLT-007",
+        "zone_id": "A-01",
+        "flight_tag": "Baseline",
+        "lat": 13.71018,
+        "lng": 100.59488,
+        "habitat_type": "Tire",
+        "access_tier": "Elevated_Roof",
+        "confidence": "Medium",
+        "water_present": "Pending",
+        "larvae_confirmed": "Pending",
+        "action_taken": "Pending",
+        "cleared_7d": false,
+        "notes": "Old tires weighting down corrugated roof sheet; awaiting tele-zoom + resident check.",
+        "detected_at": "2026-01-01",
+        "inspected_at": "",
+        "initial_water_present": "Pending",
+        "cleared_at": "",
+        "layer": "suspect_containers",
+        "dataset_source": "simulation"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          100.59488,
+          13.71018
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "pin_id": "KLT-008",
+        "zone_id": "B-02",
+        "flight_tag": "Baseline",
+        "lat": 13.70976,
+        "lng": 100.59528,
+        "habitat_type": "Uncovered_Drum_Bucket",
+        "access_tier": "Ground_Accessible",
+        "confidence": "High",
+        "water_present": "Yes",
+        "larvae_confirmed": "No",
+        "action_taken": "Pending",
+        "cleared_7d": false,
+        "notes": "Household water storage jar beside white warehouse roof; slated for mesh cover.",
+        "detected_at": "2026-01-01",
+        "inspected_at": "2026-01-02",
+        "initial_water_present": "Yes",
+        "cleared_at": "",
+        "layer": "suspect_containers",
+        "dataset_source": "simulation"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          100.59528,
+          13.70976
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "pin_id": "KLT-009",
+        "zone_id": "C-03",
+        "flight_tag": "Baseline",
+        "lat": 13.70941,
+        "lng": 100.59592,
+        "habitat_type": "Blocked_Gutter",
+        "access_tier": "Elevated_Roof",
+        "confidence": "Medium",
+        "water_present": "Pending",
+        "larvae_confirmed": "Pending",
+        "action_taken": "Pending",
+        "cleared_7d": false,
+        "notes": "Canal-front timber roof gutter; scheduled for photo notice and Khet escalation.",
+        "detected_at": "2026-01-01",
+        "inspected_at": "",
+        "initial_water_present": "Pending",
+        "cleared_at": "",
+        "layer": "suspect_containers",
+        "dataset_source": "simulation"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          100.59592,
+          13.70941
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "pin_id": "KLT-010",
+        "zone_id": "B-03",
+        "flight_tag": "Baseline",
+        "lat": 13.70966,
+        "lng": 100.59572,
+        "habitat_type": "Sagging_Tarp",
+        "access_tier": "Ground_Accessible",
+        "confidence": "Medium",
+        "water_present": "No",
+        "larvae_confirmed": "No",
+        "action_taken": "Pending",
+        "cleared_7d": false,
+        "notes": "False positive example: dry folded tarpaulin on courtyard roof verified on foot.",
+        "detected_at": "2026-01-01",
+        "inspected_at": "2026-01-02",
+        "initial_water_present": "No",
+        "cleared_at": "",
+        "layer": "suspect_containers",
+        "dataset_source": "simulation"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          100.59572,
+          13.70966
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "bottleneck_id": "CNL-01",
+        "area_m2": 446.9,
+        "severity": "High",
+        "cleared": false,
+        "notes": "Floating PET bottle & foam mat in main Khlong Phra Khanong channel (D-01/D-02); traps rainwater pockets and impedes flow.",
+        "coords": [
+          [
+            13.70908,
+            100.59482
+          ],
+          [
+            13.70912,
+            100.59506
+          ],
+          [
+            13.70897,
+            100.59509
+          ],
+          [
+            13.70893,
+            100.59485
+          ]
+        ],
+        "layer": "canal_bottlenecks",
+        "dataset_source": "simulation"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              100.59482,
+              13.70908
+            ],
+            [
+              100.59506,
+              13.70912
+            ],
+            [
+              100.59509,
+              13.70897
+            ],
+            [
+              100.59485,
+              13.70893
+            ],
+            [
+              100.59482,
+              13.70908
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "bottleneck_id": "CNL-02",
+        "area_m2": 350.8,
+        "severity": "Medium",
+        "cleared": false,
+        "notes": "South-channel plastic accumulation (D-03) queued for youth cleanup + community waste bank logging.",
+        "coords": [
+          [
+            13.70906,
+            100.59566
+          ],
+          [
+            13.7091,
+            100.59586
+          ],
+          [
+            13.70896,
+            100.59589
+          ],
+          [
+            13.70892,
+            100.59569
+          ]
+        ],
+        "layer": "canal_bottlenecks",
+        "dataset_source": "simulation"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              100.59566,
+              13.70906
+            ],
+            [
+              100.59586,
+              13.7091
+            ],
+            [
+              100.59589,
+              13.70896
+            ],
+            [
+              100.59569,
+              13.70892
+            ],
+            [
+              100.59566,
+              13.70906
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "bottleneck_id": "CNL-03",
+        "area_m2": 278.7,
+        "severity": "Low",
+        "cleared": false,
+        "notes": "Scattered styrofoam and plastic bags trapped near eastern canal bend (D-04).",
+        "coords": [
+          [
+            13.70902,
+            100.5961
+          ],
+          [
+            13.70906,
+            100.59628
+          ],
+          [
+            13.70893,
+            100.5963
+          ],
+          [
+            13.7089,
+            100.59612
+          ]
+        ],
+        "layer": "canal_bottlenecks",
+        "dataset_source": "simulation"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              100.5961,
+              13.70902
+            ],
+            [
+              100.59628,
+              13.70906
+            ],
+            [
+              100.5963,
+              13.70893
+            ],
+            [
+              100.59612,
+              13.7089
+            ],
+            [
+              100.5961,
+              13.70902
+            ]
+          ]
+        ]
+      }
+    }
+  ]
+}
