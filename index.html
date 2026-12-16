@@ -218,6 +218,11 @@
           <span class="block text-[11px] text-slate-400 mb-1">Import Ground-Truthing CSV (Join on pin_id)</span>
           <input id="input-csv-file" type="file" accept=".csv,text/csv" class="block w-full text-[11px] text-slate-300 file:mr-2 file:py-1.5 file:px-2.5 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-indigo-600 file:text-white hover:file:bg-indigo-500 cursor-pointer" />
         </label>
+        <div class="mb-3 p-2 border border-slate-700 rounded text-[11px] text-slate-300 space-y-2">
+          <label class="flex gap-2 items-start"><input id="save-imported" type="checkbox" class="mt-0.5" /> Save imported data on this device (not encrypted)</label>
+          <p id="storage-status" role="status" class="text-slate-400">Demo data saved locally; imported data requires opt-in. Do not use shared devices or export identifying notes publicly.</p>
+          <button id="btn-export-summary" type="button" class="w-full rounded-md border border-slate-700 py-1.5 text-emerald-300 font-semibold">Export aggregate summary (no pins)</button>
+        </div>
         <div class="grid grid-cols-2 gap-2">
           <button id="btn-export-geojson" type="button" class="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-emerald-300 transition">
             <i data-lucide="download" class="w-3.5 h-3.5"></i>
@@ -261,7 +266,7 @@
           </span>
           <span class="inline-flex items-center gap-1.5">
             <span class="w-3 h-3 rounded-full bg-amber-500 border-2 border-white inline-block"></span>
-            Elevated Roof (No Climbing)
+            Elevated / Unknown Access (No Climbing)
           </span>
           <span class="inline-flex items-center gap-1.5">
             <span class="w-3.5 h-3.5 rounded-full bg-slate-600 border border-dashed border-slate-200 text-[8px] font-bold text-white inline-flex items-center justify-center">✓</span>
@@ -566,8 +571,50 @@
       dropPinMode: false,
       mobileFilter: 'all',
       mobileSelectedId: null,
-      mobileBilingual: true
+      mobileBilingual: true,
+      saveImported: false,
+      unsavedImported: false
     };
+
+    const STORAGE_KEY='canalytics-session-v2';
+    function persist() {
+      const status=document.getElementById('storage-status');
+      try {
+        const scenarios={};
+        for(const mode of ['baseline','post30']) {
+          const scenario=state.scenarios[mode];
+          if(scenario.source==='simulation'||state.saveImported) scenarios[mode]=scenario;
+        }
+        localStorage.setItem(STORAGE_KEY,JSON.stringify({mode:state.mode,scenarios,saveImported:state.saveImported}));
+        state.unsavedImported=Object.values(state.scenarios).some(x=>x.source==='imported')&&!state.saveImported;
+        status.textContent=state.unsavedImported?'Imported data not saved — export before closing or enable local storage.':'Saved on this browser only (not encrypted). Export a backup.';
+      } catch(err) {
+        status.textContent='Local storage unavailable or full — export a backup before closing.';
+        state.unsavedImported=true;
+      }
+    }
+    function restoreSession() {
+      try {
+        const raw=localStorage.getItem(STORAGE_KEY);
+        if (!raw) return;
+        const saved=JSON.parse(raw);
+        state.saveImported=saved.saveImported===true;
+        for(const mode of ['baseline','post30']) {
+          const sc=saved.scenarios?.[mode];
+          if(!sc || !Array.isArray(sc.containers)||!Array.isArray(sc.bottlenecks)) continue;
+          if(sc.source!=='simulation' && !state.saveImported) continue;
+          // Treat persisted data as untrusted, revalidate using the same import path.
+          const features=[
+            ...sc.containers.map(c=>({type:'Feature',properties:{...c,layer:'suspect_containers'},geometry:{type:'Point',coordinates:[c.lng,c.lat]}})),
+            ...sc.bottlenecks.map(b=>({type:'Feature',properties:{...b,layer:'canal_bottlenecks'},geometry:{type:'Polygon',coordinates:[[...b.coords,b.coords[0]].map(p=>[p[1],p[0]])]}}))
+          ];
+          state.scenarios[mode]=parseGeoJSON({type:'FeatureCollection',canalytics:{source:sc.source},features});
+        }
+        if(saved.mode==='post30' && saved.scenarios?.post30) state.mode='post30';
+      } catch(err) { console.warn('Canalytics: invalid or unavailable local session',err.message); }
+      document.getElementById('save-imported').checked=state.saveImported;
+    }
+    restoreSession();
 
     function currentContainers() { return state.scenarios[state.mode].containers; }
     function currentBottlenecks() { return state.scenarios[state.mode].bottlenecks; }
@@ -1019,7 +1066,7 @@
       bodyEl.innerHTML = filtered.map(c => {
         const badge = c.access_tier === 'Ground_Accessible'
           ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300">${bi ? 'พื้นดิน • Ground' : 'Ground'}</span>`
-          : `<span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300">${bi ? 'หลังคา • ห้ามปีน' : 'Roof • No Climb'}</span>`;
+          : `<span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300">${bi ? 'หลังคา / ไม่ทราบ • ห้ามปีน' : 'Roof / Unknown • No Climb'}</span>`;
         return `
           <button type="button" data-mob-pin="${esc(c.pin_id)}" class="w-full text-left p-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 flex items-center justify-between gap-2 transition">
             <div class="min-w-0">
@@ -1050,6 +1097,7 @@
       renderKPIs();
       renderInspector();
       renderMobileUI();
+      persist();
     }
 
     // --- Built-in Schematic Overlay Overlay (zero external 1.5 GB download) ---
@@ -1160,6 +1208,9 @@
     });
 
     document.getElementById('btn-reset-demo').addEventListener('click', () => {
+      if(!window.confirm('Reset BOTH flights to simulated defaults and erase local saved field data? Export a backup first.')) return;
+      state.saveImported=false; document.getElementById('save-imported').checked=false;
+      try{localStorage.removeItem(STORAGE_KEY);}catch(err){}
       state.scenarios.baseline = {
         source: 'simulation',
           containers: createBaselineContainers(),
@@ -1203,7 +1254,7 @@
         ? 'px-2 py-0.5 rounded bg-emerald-600 text-[11px] font-semibold text-white transition'
         : 'px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-medium text-emerald-300 transition';
       map.getContainer().style.cursor = state.dropPinMode ? 'crosshair' : '';
-      if (state.dropPinMode) showToast('Click anywhere on the map to add a suspect container pin');
+      if (state.dropPinMode) showToast('Click inside the pilot boundary to add a suspect container pin');
     });
 
     map.on('click', e => {
@@ -1346,6 +1397,7 @@
 
     // GeoJSON & CSV Exports
     document.getElementById('btn-export-geojson').addEventListener('click', () => {
+      if(state.scenarios[state.mode].source==='imported' && !window.confirm('This operational export contains precise locations and notes. Share only with authorized field staff. Continue?')) return;
       const features = [
         ...currentContainers().map(c => ({
           type: 'Feature',
@@ -1388,6 +1440,7 @@
     });
 
     document.getElementById('btn-export-csv').addEventListener('click', () => {
+      if(state.scenarios[state.mode].source==='imported' && !window.confirm('This CSV can contain sensitive notes. Share only with authorized field staff. Continue?')) return;
       const header = 'pin_id,zone_id,habitat_type,access_tier,confidence,water_present,larvae_confirmed,action_taken,cleared_7d,detected_at,inspected_at,cleared_at,initial_water_present,notes,dataset_source,flight';
       const rows = currentContainers().map(c => [
         c.pin_id, c.zone_id, c.habitat_type, c.access_tier, c.confidence,
@@ -1395,6 +1448,20 @@
       ].map(csvCell).join(','));
       triggerDownload('canalytics_ground_log.csv', [header, ...rows].join('\n'), 'text/csv');
       showToast('Exported canalytics_ground_log.csv');
+    });
+
+    document.getElementById('save-imported').addEventListener('change',e=>{
+      if(e.target.checked&&!window.confirm('Save imported data in this browser without encryption? Anyone with access to this browser profile may be able to read it.')) { e.target.checked=false; return; }
+      state.saveImported=e.target.checked;
+      persist();
+    });
+    window.addEventListener('beforeunload',e=>{
+      if(state.unsavedImported) { e.preventDefault(); e.returnValue=''; }
+    });
+    document.getElementById('btn-export-summary').addEventListener('click',()=>{
+      const scenario=state.scenarios[state.mode];
+      const report={source:scenario.source,flight:state.mode,metrics:kpis(scenario,state.scenarios.baseline,state.mode)};
+      triggerDownload('canalytics_aggregate_summary.json',JSON.stringify(report,null,2),'application/json');
     });
 
     // Modal controls
@@ -1413,6 +1480,7 @@
       reader.onload = ev => {
         if (mode !== state.mode) { showToast('Flight changed; import cancelled'); return; }
         try {
+          if(state.scenarios[state.mode].source==='simulation' && !window.confirm('This scenario is simulated. Only join a simulated CSV log; import the actual GIS dataset first for real field records. Continue?')) return;
           const result = joinCSV(ev.target.result, currentContainers(), state.scenarios[state.mode].source, state.mode);
           if (result.unmatched.length) throw new Error(`Unmatched pins: ${result.unmatched.slice(0, 5).join(', ')}`);
           state.scenarios[state.mode].containers = result.containers;
@@ -1440,6 +1508,10 @@
 
     // Initial Render
     buildStaticLayers();
+    if(state.mode==='post30') {
+      document.getElementById('btn-baseline').className='px-3 py-1.5 text-xs font-semibold rounded-md text-slate-300 hover:text-white transition';
+      document.getElementById('btn-post30').className='px-3 py-1.5 text-xs font-semibold rounded-md bg-emerald-600 text-white transition';
+    }
     renderAll();
     if (window.lucide) lucide.createIcons();
   </script>
