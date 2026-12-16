@@ -3,232 +3,164 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Canalytics — Pitch Workflow Prototype</title>
+  <title>Canalytics | Survey workspace</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
-  <style>
-    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
-    body { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
-    #map { height: 580px; width: 100%; z-index: 1; }
-    @media (max-width: 1024px) { #map { height: 420px; } }
-    .zone-label {
-      background: rgba(15, 23, 42, 0.78);
-      border: 1px solid rgba(148, 163, 184, 0.35);
-      border-radius: 4px;
-      padding: 1px 4px;
-      color: rgba(241, 245, 249, 0.95);
-      font-weight: 700;
-      font-size: 10px;
-      line-height: 1.2;
-      white-space: nowrap;
-      pointer-events: none;
-    }
-    .custom-pin {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      border-radius: 9999px;
-      font-weight: 700;
-      font-size: 10px;
-      color: #ffffff;
-      box-shadow: 0 2px 6px rgba(0,0,0,0.5);
-      transition: transform 0.15s ease;
-    }
-    .custom-pin:hover { transform: scale(1.15); }
-    /* Dark-theme custom scrollbars */
-    .dark-scroll {
-      scrollbar-width: thin;
-      scrollbar-color: #334155 #0f172a;
-    }
-    .dark-scroll::-webkit-scrollbar { width: 7px; height: 7px; }
-    .dark-scroll::-webkit-scrollbar-track { background: #0f172a; border-radius: 9999px; }
-    .dark-scroll::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
-    .dark-scroll::-webkit-scrollbar-thumb:hover { background: #475569; }
-  </style>
+  <link rel="stylesheet" href="ui.css" />
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col">
-
-  <!-- Top Header -->
-  <header class="bg-slate-900 border-b border-slate-800 px-4 py-3">
-    <div class="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-3">
-      <div class="flex items-center gap-3">
-        <div class="w-9 h-9 rounded-lg bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400 shrink-0">
-          <i data-lucide="radar" class="w-5 h-5"></i>
-        </div>
+<body class="survey-app">
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"><i data-lucide="map" class="w-5 h-5"></i></span>
         <div>
-          <div class="flex items-center gap-2 flex-wrap">
-            <h1 class="text-base font-bold tracking-tight text-white">Canalytics</h1>
-            <span class="text-[11px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40">
-              Prototype Demo • <span id="data-source-badge">Simulated Field Data</span>
-            </span>
-          </div>
-          <p class="text-xs text-slate-300">
-            Flagging possible rooftop and canal-side water-holding hazards with drones and local volunteers — Khlong Phra Khanong, Bangkok
-          </p>
+          <h1>Canalytics</h1>
+          <p>Khlong Phra Khanong, Bangkok</p>
         </div>
       </div>
-
-      <div class="flex items-center gap-2 flex-wrap">
-        <div class="inline-flex rounded-lg bg-slate-800 p-1 border border-slate-700" role="group" aria-label="Flight scenario switcher">
-          <button id="btn-baseline" type="button" class="px-3 py-1.5 text-xs font-semibold rounded-md bg-emerald-600 text-white transition">
-            Flight 1: Baseline (Day 0)
-          </button>
-          <button id="btn-post30" type="button" class="px-3 py-1.5 text-xs font-semibold rounded-md text-slate-300 hover:text-white transition">
-            Flight 2: Day 30 Re-Survey
-          </button>
+      <div class="header-actions">
+        <div class="flight-switch" role="group" aria-label="Flight scenario switcher">
+          <button id="btn-baseline" type="button" class="flight-tab is-active" aria-pressed="true">Flight 1 <span>Baseline</span></button>
+          <button id="btn-post30" type="button" class="flight-tab" aria-pressed="false">Flight 2 <span>Day 30</span></button>
         </div>
-        <button id="btn-open-mobile" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/40 transition">
-          <i data-lucide="smartphone" class="w-3.5 h-3.5"></i>
-          Mobile Field UI
-        </button>
-        <button id="btn-open-sources" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700 transition">
-          <i data-lucide="globe" class="w-3.5 h-3.5"></i>
-          Open-Source Tiles
-        </button>
-        <button id="btn-reset-demo" type="button" title="Reset simulated edits" class="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition">
-          <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
-          Reset
-        </button>
+        <button id="btn-open-mobile" type="button" class="toolbar-btn primary"><i data-lucide="clipboard-list" class="w-4 h-4"></i> Field log</button>
+        <button id="btn-open-sources" type="button" class="toolbar-btn"><i data-lucide="layers" class="w-4 h-4"></i> Imagery sources</button>
+        <button id="btn-reset-demo" type="button" title="Reset both flights to simulated data" class="toolbar-btn reset"><i data-lucide="rotate-ccw" class="w-4 h-4"></i> Reset</button>
       </div>
     </div>
   </header>
 
-  <!-- Main Grid: Mobile leads with Map -> Queue -> Metrics/Setup; Desktop is Metrics/Setup | Map | Queue -->
-  <main class="flex-1 max-w-[1600px] w-full mx-auto p-4 grid grid-cols-1 lg:grid-cols-12 gap-4">
+  <main class="app-content">
+    <div class="survey-context">
+      <h2>Survey overview</h2>
+      <span class="data-notice"><span class="status-dot" aria-hidden="true"></span><span id="data-source-badge">Simulated Field Data</span></span>
+    </div>
+    <section class="metrics-bar" aria-label="Pilot metrics">
+      <div class="metric">
+        <div class="metric-label">Water confirmation</div>
+        <div id="kpi-precision" class="metric-value">—</div>
+        <div id="kpi-precision-sub" class="metric-caption">Water confirmed</div>
+        <div class="metric-note">First-check flagged sites; not recall</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">7-day clearance</div>
+        <div id="kpi-clearance" class="metric-value">—</div>
+        <div id="kpi-clearance-sub" class="metric-caption">Hotspots cleared</div>
+        <div class="metric-note">Baseline confirmed-wet cohort</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">Larvae positive</div>
+        <div id="kpi-ci" class="metric-value">—</div>
+        <div id="kpi-bi" class="metric-caption">Flagged wet pins only</div>
+        <div class="metric-note">Tested wet pins only</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">Canal area cleared</div>
+        <div id="kpi-canal" class="metric-value">—</div>
+        <div id="kpi-canal-sub" class="metric-caption">Mapped footprint</div>
+        <div class="metric-note">Approximate polygon area</div>
+      </div>
+      <span id="kpi-source" class="sr-only">Simulated</span>
+    </section>
 
-    <!-- Left Control & KPI Sidebar (order-3 on mobile, order-1 on desktop) -->
-    <aside class="order-3 lg:order-1 lg:col-span-3 flex flex-col gap-4">
-
-      <!-- Simulated Pilot KPI Panel -->
-      <section class="bg-slate-900 border border-slate-800 rounded-xl p-4">
-        <div class="flex items-center justify-between gap-2 mb-3">
-          <h2 class="text-xs font-bold uppercase tracking-wider text-slate-300">Pilot Metrics</h2>
-          <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30"><span id="kpi-source">Simulated</span></span>
-        </div>
-        <div class="grid grid-cols-2 gap-2.5">
-          <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-2.5">
-            <div class="text-[11px] text-slate-400">Flagged Water Confirmation</div>
-            <div id="kpi-precision" class="text-xl font-bold text-emerald-400 mt-0.5">--%</div>
-            <div id="kpi-precision-sub" class="text-[10px] text-slate-400">Water confirmed</div>
-            <div class="text-[10px] text-slate-500 mt-0.5">Recall requires an independent ground survey</div>
-          </div>
-          <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-2.5">
-            <div class="text-[11px] text-slate-400">7-Day Baseline Cohort Clearance</div>
-            <div id="kpi-clearance" class="text-xl font-bold text-sky-400 mt-0.5">--%</div>
-            <div id="kpi-clearance-sub" class="text-[10px] text-slate-400">Hotspots cleared</div>
-            <div class="text-[10px] text-slate-500 mt-0.5">Baseline confirmed-wet sites only</div>
-          </div>
-          <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-2.5">
-            <div class="text-[11px] text-slate-400">Larvae-Positive (Flagged)</div>
-            <div id="kpi-ci" class="text-xl font-bold text-amber-400 mt-0.5">--%</div>
-            <div id="kpi-bi" class="text-[10px] text-slate-400">Flagged wet pins only</div>
-            <div class="text-[10px] text-slate-500 mt-0.5">Tested wet pins only; excludes pending</div>
-          </div>
-          <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-2.5">
-            <div class="text-[11px] text-slate-400">Mapped Canal Area Cleared</div>
-            <div id="kpi-canal" class="text-xl font-bold text-indigo-400 mt-0.5">-- m²</div>
-            <div id="kpi-canal-sub" class="text-[10px] text-slate-400">cleared of -- m² mapped</div>
-            <div class="text-[10px] text-slate-500 mt-0.5">Approximate polygon footprint</div>
-          </div>
-        </div>
-      </section>
-
+    <div class="workspace">
+    <aside class="control-rail" aria-label="Map controls and data">
       <!-- GIS Layer Toggles -->
-      <section class="bg-slate-900 border border-slate-800 rounded-xl p-4">
-        <h2 class="text-xs font-bold uppercase tracking-wider text-slate-300 mb-3">GIS Layers (QGIS Schema)</h2>
+      <section class="panel controls-panel">
+        <h2 class="panel-heading">Map layers</h2>
         <div class="space-y-2.5 text-xs">
           <label class="flex items-center justify-between cursor-pointer">
             <span class="flex items-center gap-2">
-              <input id="toggle-containers" type="checkbox" checked class="rounded border-slate-600 bg-slate-800 text-emerald-500 focus:ring-emerald-500" />
-              <span>Layer A: Suspect Containers</span>
+              <input id="toggle-containers" type="checkbox" checked class="rounded border-slate-400 bg-slate-100 text-emerald-500 focus:ring-emerald-500" />
+              <span>Suspect containers</span>
             </span>
-            <span id="layer-a-count" class="text-[10px] text-slate-400">Points (10)</span>
+            <span id="layer-a-count" class="text-[10px] text-slate-600">Points (10)</span>
           </label>
           <label class="flex items-center justify-between cursor-pointer">
             <span class="flex items-center gap-2">
-              <input id="toggle-bottlenecks" type="checkbox" checked class="rounded border-slate-600 bg-slate-800 text-sky-500 focus:ring-sky-500" />
-              <span>Layer B: Canal Plastic Dams</span>
+              <input id="toggle-bottlenecks" type="checkbox" checked class="rounded border-slate-400 bg-slate-100 text-sky-500 focus:ring-sky-500" />
+              <span>Canal waste</span>
             </span>
-            <span id="layer-b-count" class="text-[10px] text-slate-400">Polygons (3)</span>
+            <span id="layer-b-count" class="text-[10px] text-slate-600">Polygons (3)</span>
           </label>
           <label class="flex items-center justify-between cursor-pointer">
             <span class="flex items-center gap-2">
-              <input id="toggle-grid" type="checkbox" checked class="rounded border-slate-600 bg-slate-800 text-slate-400 focus:ring-slate-500" />
-              <span>Approx. 49 × 44 m Grid (A-01–D-04)</span>
+              <input id="toggle-grid" type="checkbox" checked class="rounded border-slate-400 bg-slate-100 text-slate-600 focus:ring-slate-500" />
+              <span>Grid · approx. 49 × 44 m</span>
             </span>
-            <span class="text-[10px] text-slate-400">Dispatch</span>
+
           </label>
           <label class="flex items-center justify-between cursor-pointer">
             <span class="flex items-center gap-2">
-              <input id="toggle-boundary" type="checkbox" checked class="rounded border-slate-600 bg-slate-800 text-purple-500 focus:ring-purple-500" />
+              <input id="toggle-boundary" type="checkbox" checked class="rounded border-slate-400 bg-slate-100 text-purple-500 focus:ring-purple-500" />
               <span>Simulated Pilot Boundary</span>
             </span>
-            <span class="text-[10px] text-slate-400">Consent</span>
+
           </label>
         </div>
       </section>
 
       <!-- Custom Open-Source Orthophoto Overlay -->
-      <section class="bg-slate-900 border border-slate-800 rounded-xl p-4">
-        <h2 class="text-xs font-bold uppercase tracking-wider text-slate-300 mb-2">Load High-Res Orthophoto</h2>
-        <p class="text-[11px] text-slate-400 mb-2.5">
-          Overlay a cropped WebODM PNG/JPG, test a built-in schematic overlay (not real imagery or measured resolution), or paste an OpenAerialMap TMS URL.
+      <details class="panel controls-panel imagery-panel">
+        <summary class="panel-heading">Imagery &amp; overlays</summary>
+        <p class="text-[11px] text-slate-600 mb-2.5">
+          Load a north-up orthophoto or an XYZ/TMS tile service. The sample is a schematic, not measured imagery.
         </p>
         <div class="space-y-2.5">
-          <button id="btn-sample-ortho" type="button" class="w-full py-1.5 px-2.5 text-xs font-semibold rounded-md bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-emerald-500/40 transition">
+          <button id="btn-sample-ortho" type="button" class="w-full py-1.5 px-2.5 text-xs font-semibold rounded-md bg-slate-100 hover:bg-slate-200 text-emerald-800 border border-slate-300 transition">
             Preview Schematic Overlay
           </button>
-          <label class="block text-[11px] text-slate-400">
+          <label class="block text-[11px] text-slate-600">
             Image bounds (south, west, north, east; WGS84)
-            <input id="input-image-bounds" type="text" placeholder="13.70877,100.59468,13.71037,100.59648" class="block w-full bg-slate-950 border border-slate-700 rounded-md px-2 py-1 text-slate-200 mt-1" />
+            <input id="input-image-bounds" type="text" placeholder="13.70877,100.59468,13.71037,100.59648" class="block w-full bg-slate-50 border border-slate-300 rounded-md px-2 py-1 text-slate-800 mt-1" />
             <span>Use a north-up EPSG:3857 image cropped to the supplied extent. No automatic georeferencing.</span>
           </label>
           <label class="block">
             <span class="sr-only">Upload local orthophoto image</span>
-            <input id="input-ortho-file" type="file" accept="image/png,image/jpeg,image/webp" class="block w-full text-[11px] text-slate-300 file:mr-2 file:py-1.5 file:px-2.5 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-emerald-600 file:text-white hover:file:bg-emerald-500 cursor-pointer" />
+            <input id="input-ortho-file" type="file" accept="image/png,image/jpeg,image/webp" class="block w-full text-[11px] text-slate-700 file:mr-2 file:py-1.5 file:px-2.5 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-teal-800 file:text-white hover:file:bg-emerald-500 cursor-pointer" />
           </label>
-          <label class="block text-[11px] text-slate-400">Tile scheme
-            <select id="input-tile-scheme" class="bg-slate-950 border border-slate-700 rounded-md px-2 py-1 text-slate-200">
+          <label class="block text-[11px] text-slate-600">Tile scheme
+            <select id="input-tile-scheme" class="bg-slate-50 border border-slate-300 rounded-md px-2 py-1 text-slate-800">
               <option value="xyz">XYZ (north origin)</option><option value="tms">TMS (south origin)</option>
             </select>
           </label>
           <div class="flex gap-1.5">
-            <input id="input-tms-url" type="url" placeholder="https://.../{z}/{x}/{y}.png" class="flex-1 min-w-0 bg-slate-950 border border-slate-700 rounded-md px-2 py-1 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-sky-500" />
-            <button id="btn-apply-tms" type="button" class="px-2.5 py-1 text-xs font-semibold rounded-md bg-sky-600 hover:bg-sky-500 text-white">Load</button>
+            <input id="input-tms-url" type="url" placeholder="https://.../{z}/{x}/{y}.png" class="flex-1 min-w-0 bg-slate-50 border border-slate-300 rounded-md px-2 py-1 text-xs text-slate-800 placeholder-slate-500 focus:outline-none focus:border-sky-500" />
+            <button id="btn-apply-tms" type="button" class="px-2.5 py-1 text-xs font-semibold rounded-md bg-sky-800 hover:bg-sky-500 text-white">Load</button>
           </div>
           <div class="flex items-center justify-between gap-2 pt-1">
-            <label for="slider-opacity" class="text-[11px] text-slate-400">Overlay Opacity</label>
+            <label for="slider-opacity" class="text-[11px] text-slate-600">Overlay Opacity</label>
             <input id="slider-opacity" type="range" min="0" max="100" value="85" class="w-28 accent-emerald-500" />
-            <button id="btn-clear-overlay" type="button" class="text-[11px] text-rose-400 hover:text-rose-300 font-medium">Clear</button>
+            <button id="btn-clear-overlay" type="button" class="text-[11px] text-rose-800 hover:text-rose-800 font-medium">Clear</button>
           </div>
-          <div id="overlay-status" class="text-[11px] text-slate-400">Active basemap: ArcGIS World Imagery</div>
+          <div id="overlay-status" class="text-[11px] text-slate-600">Active basemap: ArcGIS World Imagery</div>
         </div>
-      </section>
+      </details>
 
       <!-- Exports & QGIS Import -->
-      <section class="bg-slate-900 border border-slate-800 rounded-xl p-4">
-        <h2 class="text-xs font-bold uppercase tracking-wider text-slate-300 mb-2.5">QGIS Sync &amp; Field Exports</h2>
+      <section class="panel controls-panel data-panel">
+        <h2 class="panel-heading">Project data</h2>
         <label class="block mb-2">
-          <span class="block text-[11px] text-slate-400 mb-1">Import QGIS GeoJSON (Layers A &amp; B)</span>
-          <input id="input-geojson-file" type="file" accept=".geojson,.json,application/geo+json,application/json" class="block w-full text-[11px] text-slate-300 file:mr-2 file:py-1.5 file:px-2.5 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-sky-600 file:text-white hover:file:bg-sky-500 cursor-pointer" />
+          <span class="block text-[11px] text-slate-600 mb-1">Import GeoJSON (both layers)</span>
+          <input id="input-geojson-file" type="file" accept=".geojson,.json,application/geo+json,application/json" class="block w-full text-[11px] text-slate-700 file:mr-2 file:py-1.5 file:px-2.5 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-sky-800 file:text-white hover:file:bg-sky-500 cursor-pointer" />
         </label>
         <label class="block mb-2.5">
-          <span class="block text-[11px] text-slate-400 mb-1">Import Ground-Truthing CSV (Join on pin_id)</span>
-          <input id="input-csv-file" type="file" accept=".csv,text/csv" class="block w-full text-[11px] text-slate-300 file:mr-2 file:py-1.5 file:px-2.5 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-indigo-600 file:text-white hover:file:bg-indigo-500 cursor-pointer" />
+          <span class="block text-[11px] text-slate-600 mb-1">Import inspection CSV (pin_id)</span>
+          <input id="input-csv-file" type="file" accept=".csv,text/csv" class="block w-full text-[11px] text-slate-700 file:mr-2 file:py-1.5 file:px-2.5 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-indigo-600 file:text-white hover:file:bg-indigo-500 cursor-pointer" />
         </label>
-        <div class="mb-3 p-2 border border-slate-700 rounded text-[11px] text-slate-300 space-y-2">
+        <div class="mb-3 p-2 border border-slate-300 rounded text-[11px] text-slate-700 space-y-2">
           <label class="flex gap-2 items-start"><input id="save-imported" type="checkbox" class="mt-0.5" /> Save imported data on this device (not encrypted)</label>
-          <p id="storage-status" role="status" class="text-slate-400">Demo data saved locally; imported data requires opt-in. Do not use shared devices or export identifying notes publicly.</p>
-          <button id="btn-export-summary" type="button" class="w-full rounded-md border border-slate-700 py-1.5 text-emerald-300 font-semibold">Export aggregate summary (no pins)</button>
+          <p id="storage-status" role="status" class="text-slate-600">Demo data saved locally; imported data requires opt-in. Do not use shared devices or export identifying notes publicly.</p>
+          <button id="btn-export-summary" type="button" class="w-full rounded-md border border-slate-300 py-1.5 text-emerald-800 font-semibold">Export summary (no coordinates)</button>
         </div>
         <div class="grid grid-cols-2 gap-2">
-          <button id="btn-export-geojson" type="button" class="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-emerald-300 transition">
+          <button id="btn-export-geojson" type="button" class="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-md bg-slate-100 hover:bg-slate-200 border border-slate-300 text-emerald-800 transition">
             <i data-lucide="download" class="w-3.5 h-3.5"></i>
             GeoJSON
           </button>
-          <button id="btn-export-csv" type="button" class="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sky-300 transition">
+          <button id="btn-export-csv" type="button" class="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-md bg-slate-100 hover:bg-slate-200 border border-slate-300 text-sky-800 transition">
             <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i>
             CSV Log
           </button>
@@ -237,21 +169,19 @@
     </aside>
 
     <!-- Center Map Panel (order-1 on mobile, order-2 on desktop) -->
-    <section class="order-1 lg:order-2 lg:col-span-6 flex flex-col gap-3">
-      <div class="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden relative">
-        <div class="px-3 py-2 bg-slate-900/95 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div class="flex items-center gap-2 text-slate-300 flex-wrap">
-            <i data-lucide="map-pin" class="w-3.5 h-3.5 text-emerald-400 shrink-0"></i>
-            <span class="font-semibold">Khlong Phra Khanong Block</span>
-            <span class="text-slate-500 hidden sm:inline">|</span>
-            <span id="map-flight-badge" class="text-[11px] text-slate-400">Flight 1 Baseline • Simulated data • WebODM + QGIS workflow</span>
+    <section class="map-column" aria-label="Survey map">
+      <div class="panel map-panel">
+        <div class="map-toolbar">
+          <div class="map-heading">
+            <strong>Pilot area</strong>
+            <span id="map-flight-badge" class="text-[11px] text-slate-600">Flight 1 · simulated data</span>
           </div>
           <div class="flex items-center gap-2">
-            <button id="btn-drop-pin" type="button" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-medium text-emerald-300 transition">
-              + Drop Pin
+            <button id="btn-drop-pin" type="button" class="toolbar-btn map-action">
+              + Add pin
             </button>
-            <button id="btn-reset-view" type="button" class="text-[11px] font-medium text-sky-400 hover:text-sky-300">
-              Recenter Map
+            <button id="btn-reset-view" type="button" class="text-[11px] font-medium text-sky-800 hover:text-sky-800">
+              Recenter
             </button>
           </div>
         </div>
@@ -259,175 +189,158 @@
         <div id="map"></div>
 
         <!-- Map Legend: Distinct colors & full canal polygon meanings -->
-        <div class="px-3 py-2.5 bg-slate-900 border-t border-slate-800 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-slate-300">
+        <div class="map-legend">
           <span class="inline-flex items-center gap-1.5">
             <span class="w-3 h-3 rounded-full bg-emerald-500 border-2 border-white inline-block"></span>
-            Ground Accessible (Active)
+            Ground accessible
           </span>
           <span class="inline-flex items-center gap-1.5">
             <span class="w-3 h-3 rounded-full bg-amber-500 border-2 border-white inline-block"></span>
-            Elevated / Unknown Access (No Climbing)
+            Elevated / unknown · no climbing
           </span>
           <span class="inline-flex items-center gap-1.5">
-            <span class="w-3.5 h-3.5 rounded-full bg-slate-600 border border-dashed border-slate-200 text-[8px] font-bold text-white inline-flex items-center justify-center">✓</span>
-            Verified completed
+            <span class="w-3.5 h-3.5 rounded-full bg-slate-600 border border-dashed border-slate-200 text-[8px] font-semibold text-white inline-flex items-center justify-center">✓</span>
+            Completed
           </span>
           <span class="inline-flex items-center gap-1.5">
             <span class="w-3 h-3 rounded-sm bg-rose-500/45 border border-rose-400 inline-block"></span>
-            Canal Waste: High Severity
+            High severity
           </span>
           <span class="inline-flex items-center gap-1.5">
             <span class="w-3 h-3 rounded-sm bg-sky-500/45 border border-sky-400 inline-block"></span>
-            Canal Waste: Med/Low
+            Medium / low
           </span>
           <span class="inline-flex items-center gap-1.5">
             <span class="w-3 h-3 rounded-sm bg-emerald-500/25 border border-emerald-400 inline-block"></span>
-            Canal Cleared
+            Canal cleared
           </span>
         </div>
       </div>
 
-      <!-- Technical Guardrail Strip -->
-      <div class="bg-slate-900 border border-slate-800 rounded-xl p-3 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-        <div class="bg-slate-950/60 rounded-lg p-2.5 border border-slate-800">
-          <div class="font-semibold text-emerald-400 mb-0.5">Sensor Honesty</div>
-          <p class="text-[11px] text-slate-400">RGB + 168mm zoom flags physical containers; thermal is microclimate context only. Only safely accessible sites should be physically checked; inaccessible sites remain unverified.</p>
-        </div>
-        <div class="bg-slate-950/60 rounded-lg p-2.5 border border-slate-800">
-          <div class="font-semibold text-sky-400 mb-0.5">Vector Ecology Split</div>
-          <p class="text-[11px] text-slate-400">Rooftop/yard containers target <em>Aedes</em> (Dengue); canal waste targets flood pooling &amp; trash-trapped rainwater.</p>
-        </div>
-        <div class="bg-slate-950/60 rounded-lg p-2.5 border border-slate-800">
-          <div class="font-semibold text-amber-400 mb-0.5">Literature Anchor</div>
-          <p class="text-[11px] text-slate-400">Builds on Valdez-Delgado et al. (2021) RGB rooftop mapping (1:2.8 drone-to-ground ratio) + adds ExG vegetation proxy &amp; community workshops.</p>
-        </div>
-      </div>
+      <details class="method-note">
+        <summary>Method &amp; limitations</summary>
+        <p>RGB imagery flags possible water-holding containers. Field inspections verify water and larvae; do not climb onto roofs. Canal waste mapping concerns drainage and trapped water, not a direct measurement of dengue risk.</p>
+        <p>Thermal imagery and ExG are screening context only. The schematic and default field records are simulated. This boundary does not establish community consent. Detection recall requires an independent ground survey.</p>
+      </details>
     </section>
 
     <!-- Right Inspector & Ground-Truthing Panel (order-2 on mobile, order-3 on desktop) -->
-    <aside class="order-2 lg:order-3 lg:col-span-3 bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-col max-h-[700px]">
-      <div class="flex items-center justify-between pb-3 border-b border-slate-800">
-        <h2 id="inspector-title" class="text-xs font-bold uppercase tracking-wider text-slate-300">Hotspot Queue (13)</h2>
-        <button id="btn-show-list" type="button" class="hidden text-[11px] font-medium text-sky-400 hover:text-sky-300">
-          Back to List
+    <aside class="panel queue-panel" aria-label="Hotspot records">
+      <div class="queue-heading">
+        <h2 id="inspector-title" class="panel-heading">Hotspots (13)</h2>
+        <button id="btn-show-list" type="button" class="hidden text-xs font-medium text-sky-800 hover:underline">
+          Back to list
         </button>
       </div>
 
-      <div id="inspector-body" class="flex-1 overflow-y-auto dark-scroll pt-3 pr-1 space-y-2.5 text-xs">
+      <div id="inspector-body" class="queue-body dark-scroll">
         <!-- Populated dynamically -->
       </div>
     </aside>
 
+    </div>
   </main>
 
   <!-- Toast Notification -->
-  <div id="toast" class="fixed bottom-4 right-4 z-[9999] hidden bg-slate-800 text-slate-100 border border-emerald-500/50 shadow-xl rounded-lg px-4 py-2.5 text-xs font-medium"></div>
+  <div id="toast" role="status" aria-live="polite" class="fixed bottom-4 right-4 z-[9999] hidden bg-slate-100 text-slate-900 border border-emerald-500/50 shadow-md rounded-md px-4 py-2.5 text-xs font-medium"></div>
 
   <!-- Open-Source Orthophoto Sources Modal -->
-  <div id="modal-sources" class="fixed inset-0 z-[9999] hidden bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-2xl w-full p-5 shadow-2xl max-h-[90vh] overflow-y-auto dark-scroll">
-      <div class="flex items-center justify-between pb-3 border-b border-slate-800">
-        <h3 class="text-base font-bold text-white">Open-Source High-Resolution Orthophoto Sources</h3>
-        <button id="btn-close-sources" type="button" class="text-slate-400 hover:text-white p-1">
+  <div id="modal-sources" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="sources-title">
+    <div class="source-dialog dark-scroll">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-200">
+        <h3 id="sources-title" class="text-base font-semibold text-slate-900">Imagery sources</h3>
+        <button id="btn-close-sources" type="button" aria-label="Close imagery sources" class="text-slate-600 hover:text-slate-900 p-1">
           <i data-lucide="x" class="w-5 h-5"></i>
         </button>
       </div>
-      <div class="space-y-3 py-4 text-xs text-slate-300">
-        <div class="p-3 rounded-xl bg-slate-950 border border-amber-500/35">
+      <div class="source-list">
+        <div class="source-item">
           <div class="flex items-center justify-between gap-2 mb-1 flex-wrap">
-            <span class="font-bold text-amber-300">1. Zenodo Record 22083452 (Resolution Stand-In Only — Maputo)</span>
-            <span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-200 text-[10px] font-semibold">~2.3 cm/px • 1.1–1.6 GB GeoTIFFs</span>
+            <span class="font-semibold text-slate-900">Zenodo · Maputo resolution benchmark</span>
+            <span class="px-2 py-0.5 rounded bg-amber-50 text-amber-900 text-[10px] font-semibold">~2.3 cm/px • 1.1–1.6 GB GeoTIFFs</span>
           </div>
-          <p class="text-slate-400 mb-2">
+          <p class="text-slate-600 mb-2">
             Chamanculo C, Maputo informal settlement orthophotos captured on a 1/1.3" CMOS sensor and stitched in OpenDroneMap. <strong>Note:</strong> Because these tiles are from Mozambique, use them only in QGIS as a resolution benchmark—not georeferenced to Bangkok pins. For quick browser testing, use the built-in <em>Preview Schematic Overlay</em> button.
           </p>
-          <a href="https://zenodo.org/records/22083452" target="_blank" rel="noopener noreferrer" class="text-sky-400 hover:underline font-medium">
+          <a href="https://zenodo.org/records/22083452" target="_blank" rel="noopener noreferrer" class="text-sky-800 hover:underline font-medium">
             https://zenodo.org/records/22083452
           </a>
         </div>
 
-        <div class="p-3 rounded-xl bg-slate-950 border border-slate-800">
+        <div class="source-item">
           <div class="flex items-center justify-between gap-2 mb-1 flex-wrap">
-            <span class="font-bold text-sky-400">2. OpenAerialMap (HOTOSM Catalog &amp; STAC API)</span>
-            <span class="px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 text-[10px] font-semibold">CC BY 4.0 • GeoTIFF &amp; TMS</span>
+            <span class="font-semibold text-slate-900">OpenAerialMap</span>
+            <span class="px-2 py-0.5 rounded bg-sky-50 text-sky-800 text-[10px] font-semibold">CC BY 4.0 • GeoTIFF &amp; TMS</span>
           </div>
-          <p class="text-slate-400 mb-2">
+          <p class="text-slate-600 mb-2">
             Openly licensed UAV and satellite orthophotos. Filter by Southeast Asia / Thailand and paste a TMS URL directly into <em>Load High-Res Orthophoto</em>.
           </p>
           <div class="flex flex-wrap gap-3">
-            <a href="https://imagery.hotosm.org/" target="_blank" rel="noopener noreferrer" class="text-sky-400 hover:underline font-medium">https://imagery.hotosm.org/</a>
-            <a href="https://api.imagery.hotosm.org/stac" target="_blank" rel="noopener noreferrer" class="text-sky-400 hover:underline font-medium">STAC API</a>
+            <a href="https://imagery.hotosm.org/" target="_blank" rel="noopener noreferrer" class="text-sky-800 hover:underline font-medium">https://imagery.hotosm.org/</a>
+            <a href="https://api.imagery.hotosm.org/stac" target="_blank" rel="noopener noreferrer" class="text-sky-800 hover:underline font-medium">STAC API</a>
           </div>
         </div>
 
-        <div class="p-3 rounded-xl bg-slate-950 border border-slate-800">
+        <div class="source-item">
           <div class="flex items-center justify-between gap-2 mb-1 flex-wrap">
-            <span class="font-bold text-emerald-400">3. OpenDroneMap Sample Datasets (ODMdata)</span>
-            <span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[10px] font-semibold">Raw Drone Sets • WebODM</span>
+            <span class="font-semibold text-slate-900">OpenDroneMap sample datasets</span>
+            <span class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 text-[10px] font-semibold">Raw Drone Sets • WebODM</span>
           </div>
-          <p class="text-slate-400 mb-2">
+          <p class="text-slate-600 mb-2">
             Raw drone image sets for testing your local WebODM stitching pipeline before flying your M4TD in Bangkok.
           </p>
           <div class="flex flex-wrap gap-3">
-            <a href="https://github.com/OpenDroneMap/ODMdata" target="_blank" rel="noopener noreferrer" class="text-sky-400 hover:underline font-medium">GitHub: OpenDroneMap/ODMdata</a>
-            <a href="https://www.opendronemap.org/odm/datasets/" target="_blank" rel="noopener noreferrer" class="text-sky-400 hover:underline font-medium">ODM Datasets Portal</a>
+            <a href="https://github.com/OpenDroneMap/ODMdata" target="_blank" rel="noopener noreferrer" class="text-sky-800 hover:underline font-medium">GitHub: OpenDroneMap/ODMdata</a>
+            <a href="https://www.opendronemap.org/odm/datasets/" target="_blank" rel="noopener noreferrer" class="text-sky-800 hover:underline font-medium">ODM Datasets Portal</a>
           </div>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- Mobile GPS Pin Package — Interactive Phone UI Modal -->
-  <div id="modal-mobile" class="fixed inset-0 z-[9999] hidden bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="relative w-full max-w-[380px] bg-slate-900 rounded-[2.25rem] border-[6px] border-slate-800 shadow-2xl overflow-hidden flex flex-col max-h-[88vh]">
-      <!-- Phone Status Bar & Notch -->
-      <div class="bg-slate-950 px-5 pt-2.5 pb-2 flex items-center justify-between text-[10px] font-semibold text-slate-400">
-        <span>09:41</span>
-        <div class="w-20 h-3.5 bg-slate-900 rounded-full border border-slate-800"></div>
-        <span class="flex items-center gap-1">5G • 94%</span>
-      </div>
-
+  <!-- Mobile field form -->
+  <div id="modal-mobile" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="field-dialog-title">
+    <div class="field-dialog">
       <!-- Mobile App Header -->
-      <div class="bg-slate-950 border-b border-slate-800 px-4 py-3 flex items-center justify-between gap-2">
+      <div class="bg-slate-50 border-b border-slate-200 px-4 py-3 flex items-center justify-between gap-2">
         <div class="min-w-0">
           <div class="flex items-center gap-1.5">
-            <span class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span>
-            <h3 class="text-sm font-bold text-white truncate">Canalytics Field</h3>
+            <h3 id="field-dialog-title" class="text-base font-semibold text-slate-900">Field log</h3>
           </div>
-          <p id="mob-subtitle" class="text-[10px] text-slate-400 truncate">อสม. / OrSorMor Volunteer Pin Package</p>
+          <p id="mob-subtitle" class="text-[10px] text-slate-600 truncate">อสม. / OrSorMor Volunteer Pin Package</p>
         </div>
         <div class="flex items-center gap-1.5 shrink-0">
-          <button id="btn-mob-lang" type="button" class="px-2 py-1 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-bold text-sky-300">
+          <button id="btn-mob-lang" type="button" class="px-2 py-1 rounded-md bg-slate-100 hover:bg-slate-200 border border-slate-300 text-[10px] font-bold text-sky-800">
             EN + ไทย
           </button>
-          <button id="btn-close-mobile" type="button" class="p-1.5 rounded-full bg-slate-800 text-slate-300 hover:text-white">
+          <button id="btn-close-mobile" type="button" aria-label="Close field log" class="p-1.5 rounded-full bg-slate-100 text-slate-700 hover:text-slate-900">
             <i data-lucide="x" class="w-4 h-4"></i>
           </button>
         </div>
       </div>
 
       <!-- Mobile Summary Strip + Filter Pills -->
-      <div class="bg-slate-900 px-4 py-2.5 border-b border-slate-800 space-y-2">
+      <div class="bg-white px-4 py-2.5 border-b border-slate-200 space-y-2">
         <div class="flex items-center justify-between text-[11px]">
-          <span class="text-slate-300 font-medium">คลองพระโขนง • Khlong Phra Khanong</span>
-          <span id="mobile-progress" class="font-bold text-emerald-400">0/10 Cleared</span>
+          <span class="text-slate-700 font-medium">คลองพระโขนง • Khlong Phra Khanong</span>
+          <span id="mobile-progress" class="font-bold text-emerald-800">0/10 Cleared</span>
         </div>
         <div class="grid grid-cols-3 gap-1.5" role="group" aria-label="Mobile pin filter">
-          <button id="mob-filter-all" type="button" class="py-1 text-[11px] font-semibold rounded-lg bg-emerald-600 text-white">All Pins</button>
-          <button id="mob-filter-ground" type="button" class="py-1 text-[11px] font-semibold rounded-lg bg-slate-800 text-slate-300">Ground Only</button>
-          <button id="mob-filter-pending" type="button" class="py-1 text-[11px] font-semibold rounded-lg bg-slate-800 text-slate-300">Pending</button>
+          <button id="mob-filter-all" type="button" class="py-1 text-[11px] font-semibold rounded-md bg-teal-800 text-white">All Pins</button>
+          <button id="mob-filter-ground" type="button" class="py-1 text-[11px] font-semibold rounded-md bg-slate-100 text-slate-700">Ground Only</button>
+          <button id="mob-filter-pending" type="button" class="py-1 text-[11px] font-semibold rounded-md bg-slate-100 text-slate-700">Pending</button>
         </div>
       </div>
 
       <!-- Mobile Scrollable Body -->
-      <div id="mobile-body" class="flex-1 overflow-y-auto dark-scroll p-3.5 space-y-2.5 bg-slate-950 text-xs">
+      <div id="mobile-body" class="mobile-body dark-scroll">
         <!-- Populated dynamically -->
       </div>
 
       <!-- Phone Bottom Bar -->
-      <div class="bg-slate-900 border-t border-slate-800 px-4 py-2.5 flex items-center justify-between text-[10px] text-slate-400">
+      <div class="bg-white border-t border-slate-200 px-4 py-2.5 flex items-center justify-between text-[10px] text-slate-600">
         <span>Updates local dashboard</span>
-        <button id="btn-mobile-back-list" type="button" class="hidden font-semibold text-sky-400 hover:text-sky-300">All Pins</button>
+        <button id="btn-mobile-back-list" type="button" class="hidden font-semibold text-sky-800 hover:text-sky-800">All Pins</button>
       </div>
     </div>
   </div>
@@ -774,8 +687,8 @@
       renderAll();
     }
     function dateFields(item,prefix) {
-      const input=(key,label)=>`<label class="block text-[11px] text-slate-300">${label}<input id="${prefix}-${key}" type="date" value="${esc(item[key]||'')}" class="block w-full bg-slate-900 border border-slate-700 rounded-md px-2 py-1 text-slate-100"></label>`;
-      return `<div class="space-y-2"><label class="block text-[11px] text-slate-300">Access classification<select id="${prefix}-access_tier" class="block w-full bg-slate-900 border border-slate-700 rounded-md px-2 py-1 text-slate-100">${Canalytics.ACCESS.map(v=>`<option ${item.access_tier===v?'selected':''}>${v}</option>`).join('')}</select></label><label class="block text-[11px] text-slate-300">First check result (for detection metric)<select id="${prefix}-initial_water_present" class="block w-full bg-slate-900 border border-slate-700 rounded-md px-2 py-1 text-slate-100">${['Pending','Yes','No','Inaccessible'].map(v=>`<option ${item.initial_water_present===v?'selected':''}>${v}</option>`).join('')}</select></label>${input('detected_at','Detection date')}${input('inspected_at','First inspection date')}${input('cleared_at','Verified completion date (optional)')}</div>`;
+      const input=(key,label)=>`<label class="block text-[11px] text-slate-700">${label}<input id="${prefix}-${key}" type="date" value="${esc(item[key]||'')}" class="block w-full bg-white border border-slate-300 rounded-md px-2 py-1 text-slate-900"></label>`;
+      return `<div class="space-y-2"><label class="block text-[11px] text-slate-700">Access classification<select id="${prefix}-access_tier" class="block w-full bg-white border border-slate-300 rounded-md px-2 py-1 text-slate-900">${Canalytics.ACCESS.map(v=>`<option ${item.access_tier===v?'selected':''}>${v}</option>`).join('')}</select></label><label class="block text-[11px] text-slate-700">First check result (for detection metric)<select id="${prefix}-initial_water_present" class="block w-full bg-white border border-slate-300 rounded-md px-2 py-1 text-slate-900">${['Pending','Yes','No','Inaccessible'].map(v=>`<option ${item.initial_water_present===v?'selected':''}>${v}</option>`).join('')}</select></label>${input('detected_at','Detection date')}${input('inspected_at','First inspection date')}${input('cleared_at','Verified completion date (optional)')}</div>`;
     }
     function bindDates(item,prefix) {
       ['access_tier','initial_water_present','detected_at','inspected_at','cleared_at'].forEach(key=>document.getElementById(prefix+'-'+key).addEventListener('change',e=>updateField(item,key,e.target.value)));
@@ -797,32 +710,32 @@
         backBtn.classList.remove('hidden');
 
         const accessBadge = item.access_tier === 'Ground_Accessible'
-          ? '<span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-semibold">Ground Accessible</span>'
-          : '<span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 font-semibold">Elevated / Unknown Access (No Climbing)</span>';
+          ? '<span class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 font-semibold">Ground Accessible</span>'
+          : '<span class="px-2 py-0.5 rounded bg-amber-50 text-amber-800 font-semibold">Elevated / Unknown Access (No Climbing)</span>';
 
         const flightPill = item.flight_tag
-          ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold ${item.flight_tag.startsWith('New') ? 'bg-sky-500/20 text-sky-300' : item.flight_tag === 'Recurring' ? 'bg-rose-500/20 text-rose-300' : 'bg-slate-800 text-slate-300'}">${esc(item.flight_tag)}</span>`
+          ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold ${item.flight_tag.startsWith('New') ? 'bg-sky-50 text-sky-800' : item.flight_tag === 'Recurring' ? 'bg-rose-50 text-rose-800' : 'bg-slate-100 text-slate-700'}">${esc(item.flight_tag)}</span>`
           : '';
 
         bodyEl.innerHTML = `
-          <div class="p-3 rounded-lg bg-slate-950 border border-slate-800 space-y-2">
+          <div class="record-detail space-y-2">
             <div class="flex items-center justify-between gap-2 flex-wrap">
-              <span class="font-bold text-white text-sm">${esc(item.habitat_type.replace(/_/g, ' '))}</span>
+              <span class="font-semibold text-slate-900 text-sm">${esc(item.habitat_type.replace(/_/g, ' '))}</span>
               <div class="flex items-center gap-1.5 flex-wrap">${flightPill}${accessBadge}</div>
             </div>
-            <div class="grid grid-cols-2 gap-2 text-[11px] text-slate-400">
-              <div>Confidence: <strong class="text-slate-200">${esc(item.confidence)}</strong></div>
-              <div>Coords: <strong class="text-slate-200">${item.lat.toFixed(5)}, ${item.lng.toFixed(5)}</strong></div>
+            <div class="grid grid-cols-2 gap-2 text-[11px] text-slate-600">
+              <div>Confidence: <strong class="text-slate-800">${esc(item.confidence)}</strong></div>
+              <div>Coords: <strong class="text-slate-800">${item.lat.toFixed(5)}, ${item.lng.toFixed(5)}</strong></div>
             </div>
-            <p class="text-[11px] text-slate-300 leading-relaxed">${esc(item.notes)}</p>
+            <p class="text-[11px] text-slate-700 leading-relaxed">${esc(item.notes)}</p>
           </div>
 
-          <div class="p-3 rounded-lg bg-slate-950 border border-emerald-500/30 space-y-3">
-            <div class="font-bold text-emerald-400 uppercase tracking-wider text-[11px]">Ground-Truthing and Verification Log</div>
+          <div class="record-form space-y-3">
+            <div class="font-bold text-emerald-800 uppercase tracking-wider text-[11px]">Ground-Truthing and Verification Log</div>
 
             <div>
-              <label class="block text-[11px] text-slate-400 mb-1" for="field-water">1. Water Present (On-Foot Check)?</label>
-              <select id="field-water" class="w-full bg-slate-900 border border-slate-700 rounded-md px-2.5 py-1.5 text-xs text-slate-100">
+              <label class="block text-[11px] text-slate-600 mb-1" for="field-water">1. Water Present (On-Foot Check)?</label>
+              <select id="field-water" class="w-full bg-white border border-slate-300 rounded-md px-2.5 py-1.5 text-xs text-slate-900">
                 <option value="Pending" ${item.water_present === 'Pending' ? 'selected' : ''}>Pending Ground Check</option>
                 <option value="Yes" ${item.water_present === 'Yes' ? 'selected' : ''}>Yes — Standing Water Confirmed</option>
                 <option value="No" ${item.water_present === 'No' ? 'selected' : ''}>No — Dry at inspection</option>
@@ -831,8 +744,8 @@
             </div>
 
             <div>
-              <label class="block text-[11px] text-slate-400 mb-1" for="field-larvae">2. Larvae Confirmed (Dipper Cup)?</label>
-              <select id="field-larvae" class="w-full bg-slate-900 border border-slate-700 rounded-md px-2.5 py-1.5 text-xs text-slate-100">
+              <label class="block text-[11px] text-slate-600 mb-1" for="field-larvae">2. Larvae Confirmed (Dipper Cup)?</label>
+              <select id="field-larvae" class="w-full bg-white border border-slate-300 rounded-md px-2.5 py-1.5 text-xs text-slate-900">
                 <option value="Pending" ${item.larvae_confirmed === 'Pending' ? 'selected' : ''}>Pending Dipper Check</option>
                 <option value="Yes" ${item.larvae_confirmed === 'Yes' ? 'selected' : ''}>Yes — Positive Larvae Found</option>
                 <option value="No" ${item.larvae_confirmed === 'No' ? 'selected' : ''}>No — Larvae Absent</option>
@@ -841,8 +754,8 @@
             </div>
 
             <div>
-              <label class="block text-[11px] text-slate-400 mb-1" for="field-action">3. Action Taken</label>
-              <select id="field-action" class="w-full bg-slate-900 border border-slate-700 rounded-md px-2.5 py-1.5 text-xs text-slate-100">
+              <label class="block text-[11px] text-slate-600 mb-1" for="field-action">3. Action Taken</label>
+              <select id="field-action" class="w-full bg-white border border-slate-300 rounded-md px-2.5 py-1.5 text-xs text-slate-900">
                 <option value="Pending" ${item.action_taken === 'Pending' ? 'selected' : ''}>Pending</option>
                 <option value="Emptied" ${item.action_taken === 'Emptied' ? 'selected' : ''}>Emptied / Inverted</option>
                 <option value="Covered" ${item.action_taken === 'Covered' ? 'selected' : ''}>Covered with Mesh</option>
@@ -853,8 +766,8 @@
 
             ${dateFields(item,'field')}
             <label class="flex items-center gap-2 pt-1 cursor-pointer">
-              <input id="field-cleared" type="checkbox" ${isCleared(item) ? 'checked' : ''} class="rounded border-slate-600 bg-slate-800 text-emerald-500" />
-              <span class="text-xs text-slate-200 font-medium">4. Verified completed intervention (dates determine 7-day metric)</span>
+              <input id="field-cleared" type="checkbox" ${isCleared(item) ? 'checked' : ''} class="rounded border-slate-400 bg-slate-100 text-emerald-500" />
+              <span class="text-xs text-slate-800 font-medium">4. Verified completed intervention (dates determine 7-day metric)</span>
             </label>
           </div>
         `;
@@ -875,16 +788,16 @@
         backBtn.classList.remove('hidden');
 
         bodyEl.innerHTML = `
-          <div class="p-3 rounded-lg bg-slate-950 border border-slate-800 space-y-2">
+          <div class="record-detail space-y-2">
             <div class="flex items-center justify-between">
-              <span class="font-bold text-white text-sm">${b.area_m2} m² Polygon Footprint</span>
-              <span class="px-2 py-0.5 rounded ${b.severity === 'High' ? 'bg-rose-500/20 text-rose-300' : 'bg-sky-500/20 text-sky-300'} font-semibold">${esc(b.severity)} Severity</span>
+              <span class="font-semibold text-slate-900 text-sm">${b.area_m2} m² Polygon Footprint</span>
+              <span class="px-2 py-0.5 rounded ${b.severity === 'High' ? 'bg-rose-50 text-rose-800' : 'bg-sky-50 text-sky-800'} font-semibold">${esc(b.severity)} Severity</span>
             </div>
-            <p class="text-[11px] text-slate-300 leading-relaxed">${esc(b.notes)}</p>
-            <div class="pt-2 border-t border-slate-800">
+            <p class="text-[11px] text-slate-700 leading-relaxed">${esc(b.notes)}</p>
+            <div class="pt-2 border-t border-slate-200">
               <label class="flex items-center gap-2 cursor-pointer">
-                <input id="field-canal-cleared" type="checkbox" ${b.cleared ? 'checked' : ''} class="rounded border-slate-600 bg-slate-800 text-emerald-500" />
-                <span class="text-xs font-semibold text-emerald-300">Mark Canal Bottleneck Cleared (Waste Bank Logged)</span>
+                <input id="field-canal-cleared" type="checkbox" ${b.cleared ? 'checked' : ''} class="rounded border-slate-400 bg-slate-100 text-emerald-500" />
+                <span class="text-xs font-semibold text-emerald-800">Mark Canal Bottleneck Cleared (Waste Bank Logged)</span>
               </label>
             </div>
           </div>
@@ -898,46 +811,46 @@
       }
 
       // Default: Clickable Hotspot Queue
-      titleEl.textContent = `Hotspot Queue (${containers.length + bottlenecks.length})`;
+      titleEl.textContent = `Hotspots (${containers.length + bottlenecks.length})`;
       backBtn.classList.add('hidden');
 
-      let html = '<div class="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Layer A: Suspect Containers</div>';
+      let html = '<div class="queue-group">Suspect containers</div>';
       containers.forEach(c => {
         const dot = isCleared(c) ? 'bg-slate-400 border border-dashed border-white' : (c.access_tier === 'Ground_Accessible' ? 'bg-emerald-500' : 'bg-amber-500');
         const flightBadge = c.flight_tag && c.flight_tag !== 'Baseline'
-          ? `<span class="text-[9px] px-1 py-0.5 rounded ${c.flight_tag.startsWith('New') ? 'bg-sky-500/20 text-sky-300' : c.flight_tag === 'Recurring' ? 'bg-rose-500/20 text-rose-300' : 'bg-slate-800 text-slate-400'}">${esc(c.flight_tag)}</span>`
+          ? `<span class="text-[9px] px-1 py-0.5 rounded ${c.flight_tag.startsWith('New') ? 'bg-sky-50 text-sky-800' : c.flight_tag === 'Recurring' ? 'bg-rose-50 text-rose-800' : 'bg-slate-100 text-slate-600'}">${esc(c.flight_tag)}</span>`
           : '';
         html += `
-          <button type="button" data-select-type="container" data-select-id="${esc(c.pin_id)}" class="w-full text-left p-2 rounded-lg bg-slate-950/70 hover:bg-slate-800 border border-slate-800 flex items-center justify-between gap-2 transition">
+          <button type="button" data-select-type="container" data-select-id="${esc(c.pin_id)}" class="queue-row">
             <div class="min-w-0">
               <div class="flex items-center gap-1.5 flex-wrap">
                 <span class="w-2.5 h-2.5 rounded-full ${dot} shrink-0"></span>
-                <span class="font-semibold text-slate-200">${esc(c.pin_id)}</span>
+                <span class="font-semibold text-slate-800">${esc(c.pin_id)}</span>
                 <span class="text-slate-500 text-[10px]">${esc(c.zone_id)}</span>
                 ${flightBadge}
               </div>
-              <div class="text-[11px] text-slate-400 truncate">${esc(c.habitat_type.replace(/_/g, ' '))}</div>
+              <div class="text-[11px] text-slate-600 truncate">${esc(c.habitat_type.replace(/_/g, ' '))}</div>
             </div>
-            <span class="text-[10px] px-1.5 py-0.5 rounded shrink-0 ${isCleared(c) ? 'bg-slate-700 text-slate-200' : 'bg-slate-800 text-amber-300'}">
+            <span class="text-[10px] px-1.5 py-0.5 rounded shrink-0 ${isCleared(c) ? 'bg-slate-200 text-slate-800' : 'bg-slate-100 text-amber-800'}">
               ${isCleared(c) ? '✓ Cleared' : c.water_present === 'Pending' ? 'Unchecked' : 'Active'}
             </span>
           </button>
         `;
       });
 
-      html += '<div class="text-[10px] font-bold uppercase tracking-wider text-slate-500 mt-3 mb-1">Layer B: Canal Plastic Dams</div>';
+      html += '<div class="queue-group">Canal waste</div>';
       bottlenecks.forEach(b => {
         const sevDot = b.cleared ? 'bg-emerald-400' : (b.severity === 'High' ? 'bg-rose-500' : 'bg-sky-400');
         html += `
-          <button type="button" data-select-type="bottleneck" data-select-id="${esc(b.bottleneck_id)}" class="w-full text-left p-2 rounded-lg bg-slate-950/70 hover:bg-slate-800 border border-slate-800 flex items-center justify-between gap-2 transition">
+          <button type="button" data-select-type="bottleneck" data-select-id="${esc(b.bottleneck_id)}" class="queue-row">
             <div>
               <div class="flex items-center gap-1.5">
                 <span class="w-2.5 h-2.5 rounded-sm ${sevDot} shrink-0"></span>
-                <span class="font-semibold text-sky-300">${esc(b.bottleneck_id)} • ${b.area_m2} m²</span>
+                <span class="font-semibold text-sky-800">${esc(b.bottleneck_id)} • ${b.area_m2} m²</span>
               </div>
-              <div class="text-[11px] text-slate-400">${esc(b.severity)} Severity</div>
+              <div class="text-[11px] text-slate-600">${esc(b.severity)} Severity</div>
             </div>
-            <span class="text-[10px] px-1.5 py-0.5 rounded ${b.cleared ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'}">
+            <span class="text-[10px] px-1.5 py-0.5 rounded ${b.cleared ? 'bg-emerald-50 text-emerald-800' : 'bg-rose-50 text-rose-800'}">
               ${b.cleared ? 'Cleared' : 'Blocked'}
             </span>
           </button>
@@ -982,8 +895,8 @@
         const btn = document.getElementById(`mob-filter-${f}`);
         if (btn) {
           btn.className = state.mobileFilter === f
-            ? 'py-1 text-[11px] font-semibold rounded-lg bg-emerald-600 text-white'
-            : 'py-1 text-[11px] font-semibold rounded-lg bg-slate-800 text-slate-300';
+            ? 'py-1 text-[11px] font-semibold rounded-md bg-teal-800 text-white'
+            : 'py-1 text-[11px] font-semibold rounded-md bg-slate-100 text-slate-700';
         }
       });
 
@@ -994,32 +907,32 @@
 
         const isRoof = item.access_tier !== 'Ground_Accessible';
         bodyEl.innerHTML = `
-          <div class="p-3 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
+          <div class="record-detail space-y-2">
             <div class="flex items-center justify-between">
-              <span class="font-bold text-white text-sm">${esc(item.pin_id)} • Zone ${esc(item.zone_id)}</span>
-              <span class="text-[10px] px-2 py-0.5 rounded-full font-semibold ${isCleared(item) ? 'bg-slate-700 text-slate-200' : 'bg-amber-500/20 text-amber-300'}">${isCleared(item) ? (bi ? '✓ กำจัดแล้ว / Cleared' : 'Cleared ✓') : (bi ? 'รอตรวจสอบ / Needs Action' : 'Needs Action')}</span>
+              <span class="font-semibold text-slate-900 text-sm">${esc(item.pin_id)} • Zone ${esc(item.zone_id)}</span>
+              <span class="text-[10px] px-2 py-0.5 rounded-full font-semibold ${isCleared(item) ? 'bg-slate-200 text-slate-800' : 'bg-amber-50 text-amber-800'}">${isCleared(item) ? (bi ? '✓ กำจัดแล้ว / Cleared' : 'Cleared ✓') : (bi ? 'รอตรวจสอบ / Needs Action' : 'Needs Action')}</span>
             </div>
-            <div class="text-xs font-semibold text-sky-300">${esc(item.habitat_type.replace(/_/g, ' '))}</div>
-            <div class="text-[11px] text-slate-400">GPS: ${item.lat.toFixed(5)}, ${item.lng.toFixed(5)} • Confidence: ${esc(item.confidence)}</div>
-            ${isRoof ? `<div class="p-2 rounded-lg bg-amber-500/15 border border-amber-500/40 text-[11px] text-amber-200 font-medium">${bi ? 'คำเตือนความปลอดภัย: บนหลังคา — ห้ามปีน (DO NOT CLIMB) แจ้งเจ้าของบ้านหรือส่งต่อสำนักงานเขต' : 'Safety Rule: Elevated or Unknown Access — DO NOT CLIMB. Contact household or escalate to Khet.'}</div>` : ''}
-            <p class="text-[11px] text-slate-300 leading-relaxed">${esc(item.notes)}</p>
-            <button id="mob-btn-locate" type="button" class="w-full py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 text-[11px] font-semibold border border-slate-700">
+            <div class="text-xs font-semibold text-sky-800">${esc(item.habitat_type.replace(/_/g, ' '))}</div>
+            <div class="text-[11px] text-slate-600">GPS: ${item.lat.toFixed(5)}, ${item.lng.toFixed(5)} • Confidence: ${esc(item.confidence)}</div>
+            ${isRoof ? `<div class="p-2 rounded-md bg-amber-50 border border-amber-200 text-[11px] text-amber-900 font-medium">${bi ? 'คำเตือนความปลอดภัย: บนหลังคา — ห้ามปีน (DO NOT CLIMB) แจ้งเจ้าของบ้านหรือส่งต่อสำนักงานเขต' : 'Safety Rule: Elevated or Unknown Access — DO NOT CLIMB. Contact household or escalate to Khet.'}</div>` : ''}
+            <p class="text-[11px] text-slate-700 leading-relaxed">${esc(item.notes)}</p>
+            <button id="mob-btn-locate" type="button" class="w-full py-1.5 rounded-md bg-slate-100 hover:bg-slate-200 text-sky-800 text-[11px] font-semibold border border-slate-300">
               ${bi ? 'ดูตำแหน่งบนแผนที่ / Locate Pin on Main Map' : 'Locate Pin on Main Map'}
             </button>
           </div>
 
-          <div class="p-3 rounded-xl bg-slate-900 border border-emerald-500/30 space-y-2.5">
-            <div class="text-[10px] font-bold uppercase tracking-wider text-emerald-400">${bi ? 'แบบบันทึกสำรวจลูกน้ำ / Dipper Check' : 'Field Dipper Check'}</div>
+          <div class="record-form space-y-2.5">
+            <div class="text-[10px] font-semibold text-emerald-800">${bi ? 'แบบบันทึกสำรวจลูกน้ำ / Dipper Check' : 'Field Dipper Check'}</div>
             <div class="grid grid-cols-2 gap-2">
-              <button id="mob-water-yes" type="button" class="py-2 rounded-lg text-[11px] font-semibold border ${item.water_present === 'Yes' ? 'bg-sky-600 border-sky-400 text-white' : 'bg-slate-950 border-slate-700 text-slate-300'}">${bi ? 'มีน้ำขัง / Water: Yes' : 'Water: Yes'}</button>
-              <button id="mob-water-no" type="button" class="py-2 rounded-lg text-[11px] font-semibold border ${item.water_present === 'No' ? 'bg-slate-700 border-slate-400 text-white' : 'bg-slate-950 border-slate-700 text-slate-300'}">${bi ? 'แห้ง / Water: No' : 'Water: No (Dry)'}</button>
+              <button id="mob-water-yes" type="button" class="py-2 rounded-md text-[11px] font-semibold border ${item.water_present === 'Yes' ? 'bg-sky-800 border-sky-400 text-white' : 'bg-slate-50 border-slate-300 text-slate-700'}">${bi ? 'มีน้ำขัง / Water: Yes' : 'Water: Yes'}</button>
+              <button id="mob-water-no" type="button" class="py-2 rounded-md text-[11px] font-semibold border ${item.water_present === 'No' ? 'bg-slate-700 border-slate-600 text-white' : 'bg-slate-50 border-slate-300 text-slate-700'}">${bi ? 'แห้ง / Water: No' : 'Water: No (Dry)'}</button>
             </div>
-            <button id="mob-water-inaccessible" type="button" class="w-full py-2 rounded-lg border border-slate-700 text-slate-300">${bi?'เข้าไม่ถึง / Inaccessible':'Inaccessible / not verified'}</button>
+            <button id="mob-water-inaccessible" type="button" class="w-full py-2 rounded-md border border-slate-300 text-slate-700">${bi?'เข้าไม่ถึง / Inaccessible':'Inaccessible / not verified'}</button>
             <div class="grid grid-cols-2 gap-2">
-              <button id="mob-larvae-yes" type="button" class="py-2 rounded-lg text-[11px] font-semibold border ${item.larvae_confirmed === 'Yes' ? 'bg-rose-600 border-rose-400 text-white' : 'bg-slate-950 border-slate-700 text-slate-300'}">${bi ? 'พบลูกน้ำ / Positive' : 'Larvae: Positive'}</button>
-              <button id="mob-larvae-no" type="button" class="py-2 rounded-lg text-[11px] font-semibold border ${item.larvae_confirmed === 'No' ? 'bg-emerald-700 border-emerald-400 text-white' : 'bg-slate-950 border-slate-700 text-slate-300'}">${bi ? 'ไม่พบ / Negative' : 'Larvae: Negative'}</button>
+              <button id="mob-larvae-yes" type="button" class="py-2 rounded-md text-[11px] font-semibold border ${item.larvae_confirmed === 'Yes' ? 'bg-rose-600 border-rose-400 text-white' : 'bg-slate-50 border-slate-300 text-slate-700'}">${bi ? 'พบลูกน้ำ / Positive' : 'Larvae: Positive'}</button>
+              <button id="mob-larvae-no" type="button" class="py-2 rounded-md text-[11px] font-semibold border ${item.larvae_confirmed === 'No' ? 'bg-teal-800 border-emerald-400 text-white' : 'bg-slate-50 border-slate-300 text-slate-700'}">${bi ? 'ไม่พบ / Negative' : 'Larvae: Negative'}</button>
             </div>
-            <select id="mob-action-select" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-slate-100">
+            <select id="mob-action-select" class="w-full bg-slate-50 border border-slate-300 rounded-md px-2.5 py-2 text-xs text-slate-900">
               <option value="Pending" ${item.action_taken === 'Pending' ? 'selected' : ''}>Action: Pending / รอดำเนินการ</option>
               <option value="Emptied" ${item.action_taken === 'Emptied' ? 'selected' : ''}>Action: Emptied / เทน้ำคว่ำภาชนะ</option>
               <option value="Covered" ${item.action_taken === 'Covered' ? 'selected' : ''}>Action: Covered / ปิดฝาตาข่าย</option>
@@ -1027,7 +940,7 @@
               <option value="Escalated_to_Khet" ${item.action_taken === 'Escalated_to_Khet' ? 'selected' : ''}>Action: Escalated to Khet / แจ้งสำนักงานเขต</option>
             </select>
             ${dateFields(item,'mob')}
-            <button id="mob-toggle-cleared" type="button" class="w-full py-2.5 rounded-xl text-xs font-bold transition ${isCleared(item) ? 'bg-emerald-600 text-white' : 'bg-slate-800 hover:bg-emerald-600 text-emerald-300 hover:text-white border border-emerald-500/40'}">
+            <button id="mob-toggle-cleared" type="button" class="w-full py-2.5 rounded-md text-xs font-bold transition ${isCleared(item) ? 'bg-teal-800 text-white' : 'bg-slate-100 hover:bg-teal-800 text-emerald-800 hover:text-white border border-slate-300'}">
               ${isCleared(item) ? (bi ? '✓ บันทึกกำจัดแล้ว (แตะเพื่อยกเลิก) / Cleared' : '✓ Logged as Cleared (Tap to Undo)') : (bi ? 'บันทึกว่ากำจัดแล้ว / Mark Pin Cleared ✓' : 'Mark Pin Cleared ✓')}
             </button>
           </div>
@@ -1059,25 +972,25 @@
       });
 
       if (!filtered.length) {
-        bodyEl.innerHTML = '<div class="text-center py-8 text-slate-400">All pins in this filter are cleared!</div>';
+        bodyEl.innerHTML = '<div class="text-center py-8 text-slate-600">All pins in this filter are cleared!</div>';
         return;
       }
 
       bodyEl.innerHTML = filtered.map(c => {
         const badge = c.access_tier === 'Ground_Accessible'
-          ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300">${bi ? 'พื้นดิน • Ground' : 'Ground'}</span>`
-          : `<span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300">${bi ? 'หลังคา / ไม่ทราบ • ห้ามปีน' : 'Roof / Unknown • No Climb'}</span>`;
+          ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800">${bi ? 'พื้นดิน • Ground' : 'Ground'}</span>`
+          : `<span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-50 text-amber-800">${bi ? 'หลังคา / ไม่ทราบ • ห้ามปีน' : 'Roof / Unknown • No Climb'}</span>`;
         return `
-          <button type="button" data-mob-pin="${esc(c.pin_id)}" class="w-full text-left p-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 flex items-center justify-between gap-2 transition">
+          <button type="button" data-mob-pin="${esc(c.pin_id)}" class="queue-row">
             <div class="min-w-0">
               <div class="flex items-center gap-1.5 mb-0.5 flex-wrap">
-                <span class="font-bold text-white">${esc(c.pin_id)}</span>
-                <span class="text-[10px] text-slate-400">Zone ${esc(c.zone_id)}</span>
+                <span class="font-semibold text-slate-900">${esc(c.pin_id)}</span>
+                <span class="text-[10px] text-slate-600">Zone ${esc(c.zone_id)}</span>
                 ${badge}
               </div>
-              <div class="text-[11px] text-slate-300 truncate">${esc(c.habitat_type.replace(/_/g, ' '))}</div>
+              <div class="text-[11px] text-slate-700 truncate">${esc(c.habitat_type.replace(/_/g, ' '))}</div>
             </div>
-            <span class="text-[10px] font-bold px-2 py-1 rounded-lg shrink-0 ${isCleared(c) ? 'bg-slate-700 text-slate-200' : 'bg-slate-800 text-emerald-300'}">
+            <span class="text-[10px] font-bold px-2 py-1 rounded-md shrink-0 ${isCleared(c) ? 'bg-slate-200 text-slate-800' : 'bg-slate-100 text-emerald-800'}">
               ${isCleared(c) ? '✓ Done' : (bi ? 'ตรวจ ›' : 'Inspect ›')}
             </span>
           </button>
@@ -1191,8 +1104,10 @@
       state.selectedType = null;
       state.selectedId = null;
       state.mobileSelectedId = null;
-      document.getElementById('btn-baseline').className = 'px-3 py-1.5 text-xs font-semibold rounded-md bg-emerald-600 text-white transition';
-      document.getElementById('btn-post30').className = 'px-3 py-1.5 text-xs font-semibold rounded-md text-slate-300 hover:text-white transition';
+      document.getElementById('btn-baseline').className = 'flight-tab is-active';
+      document.getElementById('btn-baseline').ariaPressed = 'true';
+      document.getElementById('btn-post30').ariaPressed = 'false';
+      document.getElementById('btn-post30').className = 'flight-tab';
       renderAll();
       showToast('Viewing Flight 1: Baseline (edits preserved)');
     });
@@ -1203,8 +1118,10 @@
       state.selectedType = null;
       state.selectedId = null;
       state.mobileSelectedId = null;
-      document.getElementById('btn-post30').className = 'px-3 py-1.5 text-xs font-semibold rounded-md bg-emerald-600 text-white transition';
-      document.getElementById('btn-baseline').className = 'px-3 py-1.5 text-xs font-semibold rounded-md text-slate-300 hover:text-white transition';
+      document.getElementById('btn-post30').className = 'flight-tab is-active';
+      document.getElementById('btn-post30').ariaPressed = 'true';
+      document.getElementById('btn-baseline').ariaPressed = 'false';
+      document.getElementById('btn-baseline').className = 'flight-tab';
       renderAll();
       showToast('Viewing Flight 2: Day 30 Re-Survey (edits preserved)');
     });
@@ -1253,10 +1170,10 @@
     const dropBtn = document.getElementById('btn-drop-pin');
     dropBtn.addEventListener('click', () => {
       state.dropPinMode = !state.dropPinMode;
-      dropBtn.textContent = state.dropPinMode ? 'Click Map to Place...' : '+ Drop Pin';
+      dropBtn.textContent = state.dropPinMode ? 'Click map to place' : '+ Add pin';
       dropBtn.className = state.dropPinMode
-        ? 'px-2 py-0.5 rounded bg-emerald-600 text-[11px] font-semibold text-white transition'
-        : 'px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-medium text-emerald-300 transition';
+        ? 'toolbar-btn map-action is-active'
+        : 'toolbar-btn map-action';
       map.getContainer().style.cursor = state.dropPinMode ? 'crosshair' : '';
       if (state.dropPinMode) showToast('Click inside the pilot boundary to add a suspect container pin');
     });
@@ -1282,8 +1199,8 @@
       };
       containers.push(newPin);
       state.dropPinMode = false;
-      dropBtn.textContent = '+ Drop Pin';
-      dropBtn.className = 'px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-medium text-emerald-300 transition';
+      dropBtn.textContent = '+ Add pin';
+      dropBtn.className = 'toolbar-btn map-action';
       map.getContainer().style.cursor = '';
       state.selectedType = 'container';
       state.selectedId = newPin.pin_id;
@@ -1521,8 +1438,10 @@
     // Initial Render
     buildStaticLayers();
     if(state.mode==='post30') {
-      document.getElementById('btn-baseline').className='px-3 py-1.5 text-xs font-semibold rounded-md text-slate-300 hover:text-white transition';
-      document.getElementById('btn-post30').className='px-3 py-1.5 text-xs font-semibold rounded-md bg-emerald-600 text-white transition';
+      document.getElementById('btn-baseline').className='flight-tab';
+      document.getElementById('btn-post30').className='flight-tab is-active';
+      document.getElementById('btn-post30').ariaPressed='true';
+      document.getElementById('btn-baseline').ariaPressed='false';
     }
     renderAll();
     if (window.lucide) lucide.createIcons();
