@@ -60,7 +60,7 @@
     if (larvae_confirmed === 'Yes' && water_present !== 'Yes') throw new Error('Larvae positive requires confirmed water');
     return {
       pin_id: validId(props.pin_id, fallbackId, 'pin_id'),
-      zone_id: asText(props.zone_id, 'QGIS'),
+      zone_id: zoneFor(lat, lng),
       flight_tag: asText(props.flight_tag, 'QGIS Import'),
       lat, lng,
       habitat_type: asText(props.habitat_type, 'Unknown'),
@@ -71,6 +71,38 @@
       cleared_7d: boolValue(props.cleared_7d ?? props.cleared_within_7d),
       notes: asText(props.notes ?? props.field_notes, '')
     };
+  }
+  function zoneFor(lat, lng, bounds = BOUNDS) {
+    if (!inBounds(lat, lng, bounds)) throw new Error('Point outside pilot boundary');
+    const row = Math.min(3, Math.floor(4 * (bounds[1][0] - lat) / (bounds[1][0] - bounds[0][0])));
+    const col = Math.min(3, Math.floor(4 * (lng - bounds[0][1]) / (bounds[1][1] - bounds[0][1])));
+    return 'ABCD'[row] + '-' + String(col + 1).padStart(2, '0');
+  }
+  // Local equirectangular projection, appropriate for this ~200m pilot, not global polygons.
+  function polygonArea(coords) {
+    if (coords.length < 3) throw new Error('Polygon needs 3 vertices');
+    const lat0=coords[0][0], lng0=coords[0][1], rad=Math.PI/180, R=6371008.8;
+    const xy=coords.map(([lat,lng])=>[(lng-lng0)*rad*R*Math.cos(lat0*rad),(lat-lat0)*rad*R]);
+    const cross=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+    // Reject self-intersections and repeated vertices, rather than publishing invalid areas.
+    if(new Set(coords.map(p=>p.join(','))).size!==coords.length) throw new Error('Polygon has repeated vertices');
+    for(let i=0;i<xy.length;i++) for(let j=i+2;j<xy.length;j++) {
+      if(i===0 && j===xy.length-1) continue;
+      const a=xy[i],b=xy[(i+1)%xy.length],c=xy[j],d=xy[(j+1)%xy.length];
+      const overlap=(Math.max(Math.min(a[0],b[0]),Math.min(c[0],d[0]))<=Math.min(Math.max(a[0],b[0]),Math.max(c[0],d[0]))) &&
+        (Math.max(Math.min(a[1],b[1]),Math.min(c[1],d[1]))<=Math.min(Math.max(a[1],b[1]),Math.max(c[1],d[1])));
+      if(overlap && cross(a,b,c)*cross(a,b,d)<=0 && cross(c,d,a)*cross(c,d,b)<=0) throw new Error('Self-intersecting polygon');
+    }
+    const area=Math.abs(xy.reduce((sum,p,i)=>{const q=xy[(i+1)%xy.length];return sum+p[0]*q[1]-q[0]*p[1];},0))/2;
+    if (!Number.isFinite(area)||area<=0) throw new Error('Invalid polygon area');
+    return Math.round(area*10)/10;
+  }
+  function imageBounds(value) {
+    const parts=String(value).split(',').map(v=>v.trim());
+    if(parts.length!==4 || parts.some(v=>!v)) throw new Error('Enter south, west, north, east coordinates');
+    const [s,w,n,e]=parts.map(Number);
+    if(!inBounds(s,w)||!inBounds(n,e)||s>=n||w>=e) throw new Error('Image extent must be inside the pilot boundary and ordered south, west, north, east');
+    return [[s,w],[n,e]];
   }
   function parseGeoJSON(parsed, bounds = BOUNDS) {
     if (!parsed || parsed.type !== 'FeatureCollection' || !Array.isArray(parsed.features)) throw new Error('Expected a GeoJSON FeatureCollection');
@@ -93,8 +125,7 @@
         const ring = g.coordinates[0].map(pt => readPoint(pt, bounds));
         if (ring.length < 4 || ring[0][0] !== ring.at(-1)[0] || ring[0][1] !== ring.at(-1)[1]) throw new Error('Polygon must have a closed ring with at least 3 vertices');
         ring.pop();
-        const area = Number(p.area_m2);
-        if (!Number.isFinite(area) || area <= 0) throw new Error('Polygon area must be a positive number');
+        const area = polygonArea(ring);
         const b = {bottleneck_id:validId(p.bottleneck_id, 'CNL-' + String(idx+1).padStart(3,'0'), 'bottleneck_id'), area_m2:area,
           severity:enumValue(p.severity, SEVERITY, 'Medium', 'severity'), cleared:boolValue(p.cleared), notes:asText(p.notes), coords:ring};
         if (ids.has('B:' + b.bottleneck_id)) throw new Error('Duplicate bottleneck ID: ' + b.bottleneck_id);
@@ -161,5 +192,5 @@
     }
     return {containers:containers.map(c=>updates.get(c.pin_id)||c),matched:[...updates.values()].filter(Boolean).length,unmatched};
   }
-  return {BOUNDS,WATER,LARVAE,ACTION,ACCESS,escapeHTML,inBounds,nextId,parseGeoJSON,parseCSV,csvCell,joinCSV};
+  return {BOUNDS,WATER,LARVAE,ACTION,ACCESS,escapeHTML,inBounds,nextId,zoneFor,polygonArea,imageBounds,parseGeoJSON,parseCSV,csvCell,joinCSV};
 });

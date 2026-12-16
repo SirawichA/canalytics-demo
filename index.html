@@ -127,10 +127,10 @@
             <div class="text-[10px] text-slate-500 mt-0.5">Not a full house-to-house CI/BI</div>
           </div>
           <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-2.5">
-            <div class="text-[11px] text-slate-400">Canal Plastic Cleared</div>
+            <div class="text-[11px] text-slate-400">Mapped Canal Area Cleared</div>
             <div id="kpi-canal" class="text-xl font-bold text-indigo-400 mt-0.5">-- m²</div>
             <div id="kpi-canal-sub" class="text-[10px] text-slate-400">cleared of -- m² mapped</div>
-            <div class="text-[10px] text-slate-500 mt-0.5">Simulated waste-bank log</div>
+            <div class="text-[10px] text-slate-500 mt-0.5">Approximate polygon footprint</div>
           </div>
         </div>
       </section>
@@ -156,14 +156,14 @@
           <label class="flex items-center justify-between cursor-pointer">
             <span class="flex items-center gap-2">
               <input id="toggle-grid" type="checkbox" checked class="rounded border-slate-600 bg-slate-800 text-slate-400 focus:ring-slate-500" />
-              <span>20m Zone Grid (A-01–D-04)</span>
+              <span>Approx. 49 × 44 m Grid (A-01–D-04)</span>
             </span>
             <span class="text-[10px] text-slate-400">Dispatch</span>
           </label>
           <label class="flex items-center justify-between cursor-pointer">
             <span class="flex items-center gap-2">
               <input id="toggle-boundary" type="checkbox" checked class="rounded border-slate-600 bg-slate-800 text-purple-500 focus:ring-purple-500" />
-              <span>PDPA Approved Boundary</span>
+              <span>Simulated Pilot Boundary</span>
             </span>
             <span class="text-[10px] text-slate-400">Consent</span>
           </label>
@@ -174,15 +174,25 @@
       <section class="bg-slate-900 border border-slate-800 rounded-xl p-4">
         <h2 class="text-xs font-bold uppercase tracking-wider text-slate-300 mb-2">Load High-Res Orthophoto</h2>
         <p class="text-[11px] text-slate-400 mb-2.5">
-          Overlay a cropped WebODM PNG/JPG, test a built-in 2 cm/px resolution stand-in, or paste an OpenAerialMap TMS URL.
+          Overlay a cropped WebODM PNG/JPG, test a built-in schematic overlay (not real imagery or measured resolution), or paste an OpenAerialMap TMS URL.
         </p>
         <div class="space-y-2.5">
           <button id="btn-sample-ortho" type="button" class="w-full py-1.5 px-2.5 text-xs font-semibold rounded-md bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-emerald-500/40 transition">
-            Preview 2 cm/px Resolution Stand-In
+            Preview Schematic Overlay
           </button>
+          <label class="block text-[11px] text-slate-400">
+            Image bounds (south, west, north, east; WGS84)
+            <input id="input-image-bounds" type="text" placeholder="13.70877,100.59468,13.71037,100.59648" class="block w-full bg-slate-950 border border-slate-700 rounded-md px-2 py-1 text-slate-200 mt-1" />
+            <span>Use a north-up EPSG:3857 image cropped to the supplied extent. No automatic georeferencing.</span>
+          </label>
           <label class="block">
             <span class="sr-only">Upload local orthophoto image</span>
             <input id="input-ortho-file" type="file" accept="image/png,image/jpeg,image/webp" class="block w-full text-[11px] text-slate-300 file:mr-2 file:py-1.5 file:px-2.5 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-emerald-600 file:text-white hover:file:bg-emerald-500 cursor-pointer" />
+          </label>
+          <label class="block text-[11px] text-slate-400">Tile scheme
+            <select id="input-tile-scheme" class="bg-slate-950 border border-slate-700 rounded-md px-2 py-1 text-slate-200">
+              <option value="xyz">XYZ (north origin)</option><option value="tms">TMS (south origin)</option>
+            </select>
           </label>
           <div class="flex gap-1.5">
             <input id="input-tms-url" type="url" placeholder="https://.../{z}/{x}/{y}.png" class="flex-1 min-w-0 bg-slate-950 border border-slate-700 rounded-md px-2 py-1 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-sky-500" />
@@ -229,7 +239,7 @@
             <i data-lucide="map-pin" class="w-3.5 h-3.5 text-emerald-400 shrink-0"></i>
             <span class="font-semibold">Khlong Phra Khanong Block</span>
             <span class="text-slate-500 hidden sm:inline">|</span>
-            <span id="map-flight-badge" class="text-[11px] text-slate-400">Flight 1 Baseline • ~1.5 cm/px M4TD Spec • WebODM + QGIS (EPSG:32647)</span>
+            <span id="map-flight-badge" class="text-[11px] text-slate-400">Flight 1 Baseline • Simulated data • WebODM + QGIS workflow</span>
           </div>
           <div class="flex items-center gap-2">
             <button id="btn-drop-pin" type="button" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-medium text-emerald-300 transition">
@@ -324,7 +334,7 @@
             <span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-200 text-[10px] font-semibold">~2.3 cm/px • 1.1–1.6 GB GeoTIFFs</span>
           </div>
           <p class="text-slate-400 mb-2">
-            Chamanculo C, Maputo informal settlement orthophotos captured on a 1/1.3" CMOS sensor and stitched in OpenDroneMap. <strong>Note:</strong> Because these tiles are from Mozambique, use them only in QGIS as a resolution benchmark—not georeferenced to Bangkok pins. For quick browser testing, use the built-in <em>Preview 2 cm/px Resolution Stand-In</em> button.
+            Chamanculo C, Maputo informal settlement orthophotos captured on a 1/1.3" CMOS sensor and stitched in OpenDroneMap. <strong>Note:</strong> Because these tiles are from Mozambique, use them only in QGIS as a resolution benchmark—not georeferenced to Bangkok pins. For quick browser testing, use the built-in <em>Preview Schematic Overlay</em> button.
           </p>
           <a href="https://zenodo.org/records/22083452" target="_blank" rel="noopener noreferrer" class="text-sky-400 hover:underline font-medium">
             https://zenodo.org/records/22083452
@@ -419,12 +429,12 @@
 
   <script src="core.js"></script>
   <script>
-    const { escapeHTML: esc, inBounds, nextId, parseGeoJSON, joinCSV, csvCell } = Canalytics;
+    const { escapeHTML: esc, inBounds, nextId, zoneFor, polygonArea, imageBounds, parseGeoJSON, joinCSV, csvCell } = Canalytics;
     // --- Grounded Coordinates: Khlong Phra Khanong Canal Corridor, Bangkok (13.709574 N, 100.595580 E) ---
     const CENTER = [13.70957, 100.59558];
     const PILOT_BOUNDS = Canalytics.BOUNDS;
 
-    // --- True Flight 1 Baseline (Day 0: 0% cleared yet; 8/10 checked, 6 hold water, 4 larvae-positive) ---
+    // --- Simulated Flight 1 Baseline (Day 0: 0% cleared yet; 8/10 checked, 6 hold water, 4 larvae-positive) ---
     function createBaselineContainers() {
       return [
         { pin_id: 'KLT-001', zone_id: 'A-02', flight_tag: 'Baseline', lat: 13.71014, lng: 100.59522, habitat_type: 'Uncovered_Drum_Bucket', access_tier: 'Ground_Accessible', confidence: 'High', water_present: 'Yes', larvae_confirmed: 'Yes', action_taken: 'Pending', cleared_7d: false, notes: 'Blue 200L rainwater drum beside north-bank alley; tele-zoom confirmed open rim.' },
@@ -440,7 +450,7 @@
       ];
     }
 
-    // --- True Flight 2 Re-Survey (Day 30: resolved Flight 1 pins + 1 recurring roof pin + 3 brand-new detections) ---
+    // --- Simulated Flight 2 Re-Survey (Day 30: resolved Flight 1 pins + 1 recurring roof pin + 3 brand-new detections) ---
     function createPost30Containers() {
       return [
         { pin_id: 'KLT-001', zone_id: 'A-02', flight_tag: 'Resolved (F1)', lat: 13.71014, lng: 100.59522, habitat_type: 'Uncovered_Drum_Bucket', access_tier: 'Ground_Accessible', confidence: 'High', water_present: 'No', larvae_confirmed: 'No', action_taken: 'Covered', cleared_7d: true, notes: 'Flight 2 check: 200L drum remains covered with tight mesh lid; dry.' },
@@ -496,7 +506,7 @@
             [13.70890, 100.59612]
           ]
         }
-      ];
+      ].map(b => ({...b, area_m2: polygonArea(b.coords)}));
     }
 
     function createPost30Bottlenecks() {
@@ -522,7 +532,7 @@
           [13.70894, 100.59524]
         ]
       });
-      return base;
+      return base.map(b => ({...b, area_m2: polygonArea(b.coords)}));
     }
 
     // --- Persistent Per-Scenario State (edits survive switching between Flight 1 & Flight 2) ---
@@ -570,7 +580,7 @@
     const layerGrid = L.layerGroup().addTo(map);
     const layerBoundary = L.layerGroup().addTo(map);
 
-    // Draw PDPA Pilot Boundary & 20m Reference Grid (zone labels anchored cleanly in top-left corners)
+    // Draw Demonstration pilot boundary & 4 × 4 reference grid (zone labels anchored cleanly in top-left corners)
     function buildStaticLayers() {
       layerBoundary.clearLayers();
       L.rectangle(PILOT_BOUNDS, {
@@ -578,7 +588,7 @@
         weight: 2.5,
         dashArray: '8, 6',
         fillOpacity: 0.03
-      }).bindTooltip('PDPA Approved Pilot Boundary (District & Community Consent)', { sticky: true }).addTo(layerBoundary);
+      }).bindTooltip('Simulated pilot boundary — consent not established by this map', { sticky: true }).addTo(layerBoundary);
 
       layerGrid.clearLayers();
       const rows = ['A', 'B', 'C', 'D'];
@@ -635,7 +645,7 @@
         const marker = L.marker([item.lat, item.lng], {
           icon: L.divIcon({
             className: '',
-            html: `<div class="custom-pin" style="width:26px;height:26px;background:${baseBg};border:${borderStyle};">${item.cleared_7d ? '✓' : num}</div>`,
+            html: `<div class="custom-pin" style="width:26px;height:26px;background:${baseBg};border:${borderStyle};">${item.cleared_7d ? '✓' : esc(num)}</div>`,
             iconSize: [26, 26],
             iconAnchor: [13, 13]
           })
@@ -678,7 +688,7 @@
       const flightBadge = document.getElementById('map-flight-badge');
       if (flightBadge) {
         flightBadge.textContent = state.mode === 'baseline'
-          ? 'Flight 1 Baseline (Day 0) • ~1.5 cm/px M4TD Spec • WebODM + QGIS (EPSG:32647)'
+          ? 'Flight 1 Baseline (Day 0) • Simulated data • WebODM + QGIS workflow'
           : 'Flight 2 Re-Survey (Day 30) • Resolved, Recurring & New Detections';
       }
     }
@@ -819,7 +829,7 @@
         bodyEl.innerHTML = `
           <div class="p-3 rounded-lg bg-slate-950 border border-slate-800 space-y-2">
             <div class="flex items-center justify-between">
-              <span class="font-bold text-white text-sm">${b.area_m2} m² Plastic Accumulation</span>
+              <span class="font-bold text-white text-sm">${b.area_m2} m² Polygon Footprint</span>
               <span class="px-2 py-0.5 rounded ${b.severity === 'High' ? 'bg-rose-500/20 text-rose-300' : 'bg-sky-500/20 text-sky-300'} font-semibold">${esc(b.severity)} Severity</span>
             </div>
             <p class="text-[11px] text-slate-300 leading-relaxed">${esc(b.notes)}</p>
@@ -1042,7 +1052,7 @@
       renderMobileUI();
     }
 
-    // --- Built-in 2 cm/px Resolution Stand-In Overlay (zero external 1.5 GB download) ---
+    // --- Built-in Schematic Overlay Overlay (zero external 1.5 GB download) ---
     function generateResolutionStandInDataURL() {
       const canvas = document.createElement('canvas');
       canvas.width = 720;
@@ -1085,7 +1095,7 @@
         }
       });
 
-      // Simulated ~2 cm/px water-holding containers (blue drums, tarp, tires)
+      // Simulated schematic water-holding containers (blue drums, tarp, tires)
       ctx.fillStyle = '#0284c7';
       ctx.beginPath(); ctx.arc(215, 92, 9, 0, Math.PI * 2); ctx.fill(); // blue drum
       ctx.fillStyle = '#2563eb';
@@ -1098,7 +1108,7 @@
       ctx.fillRect(14, 514, 410, 32);
       ctx.fillStyle = '#fde68a';
       ctx.font = 'bold 13px Inter, sans-serif';
-      ctx.fillText('SIMULATED 2 cm/px RESOLUTION STAND-IN (NOT REAL DRONE TILE)', 24, 535);
+      ctx.fillText('SIMULATED SCHEMATIC — NOT REAL DRONE IMAGERY', 24, 535);
 
       return canvas.toDataURL('image/png');
     }
@@ -1200,7 +1210,7 @@
       if (!inBounds(e.latlng.lat, e.latlng.lng)) { showToast('Pin must be inside the pilot boundary'); return; }
       const newPin = {
         pin_id: nextId(containers, 'pin_id', 'KLT-'),
-        zone_id: 'CUSTOM',
+        zone_id: zoneFor(e.latlng.lat, e.latlng.lng),
         flight_tag: 'Manual Pin',
         lat: e.latlng.lat,
         lng: e.latlng.lng,
@@ -1259,44 +1269,53 @@
       renderAll();
     });
 
-    // Built-in 2 cm/px Resolution Stand-In Overlay Button
+    // Built-in Schematic Overlay Overlay Button
     document.getElementById('btn-sample-ortho').addEventListener('click', () => {
       if (state.customOverlayLayer) map.removeLayer(state.customOverlayLayer);
       state.customOverlayLayer = L.imageOverlay(generateResolutionStandInDataURL(), PILOT_BOUNDS, {
         opacity: state.overlayOpacity
       }).addTo(map);
-      document.getElementById('overlay-status').textContent = 'Loaded built-in 2 cm/px resolution stand-in (simulated)';
+      document.getElementById('overlay-status').textContent = 'Loaded built-in schematic overlay (not real imagery or measured resolution) (simulated)';
       map.fitBounds(PILOT_BOUNDS);
-      showToast('Loaded simulated 2 cm/px resolution stand-in');
+      showToast('Loaded simulated schematic overlay (not real imagery or measured resolution)');
     });
 
     // Local PNG/JPG Orthophoto Loader
     document.getElementById('input-ortho-file').addEventListener('change', e => {
       const file = e.target.files[0];
       if (!file) return;
+      let extent;
+      try { extent=imageBounds(document.getElementById('input-image-bounds').value); }
+      catch (err) { showToast(err.message); e.target.value=''; return; }
+      if (!['image/png','image/jpeg','image/webp'].includes(file.type) || file.size>25*1024*1024) {
+        showToast('Choose a PNG/JPEG/WebP image under 25 MB'); e.target.value=''; return;
+      }
       const reader = new FileReader();
+      reader.onerror=()=>showToast('Could not read image');
       reader.onload = ev => {
+        const candidate = L.imageOverlay(ev.target.result, extent, {opacity:state.overlayOpacity});
+        candidate.on('error',()=>{ map.removeLayer(candidate); if(state.customOverlayLayer===candidate) state.customOverlayLayer=null; document.getElementById('overlay-status').textContent='Image failed to load'; });
         if (state.customOverlayLayer) map.removeLayer(state.customOverlayLayer);
-        state.customOverlayLayer = L.imageOverlay(ev.target.result, PILOT_BOUNDS, {
-          opacity: state.overlayOpacity
-        }).addTo(map);
-        document.getElementById('overlay-status').textContent = `Loaded local orthophoto: ${file.name}`;
-        map.fitBounds(PILOT_BOUNDS);
-        showToast(`Overlay loaded: ${file.name}`);
+        state.customOverlayLayer=candidate.addTo(map);
+        document.getElementById('overlay-status').textContent = 'Loaded local image with user-supplied extent: ' + file.name;
+        map.fitBounds(extent);
       };
       reader.readAsDataURL(file);
+      e.target.value='';
     });
 
     // Custom TMS/XYZ URL Loader
     document.getElementById('btn-apply-tms').addEventListener('click', () => {
       const url = document.getElementById('input-tms-url').value.trim();
-      if (!url || !url.startsWith('https://')) {
-        showToast('Enter a valid https:// TMS/XYZ tile URL');
+      if (!url.startsWith('https://') || !['{z}','{x}','{y}'].every(p=>url.includes(p))) {
+        showToast('Enter a HTTPS tile template with {z}, {x} and {y}');
         return;
       }
       if (state.customOverlayLayer) map.removeLayer(state.customOverlayLayer);
       state.customOverlayLayer = L.tileLayer(url, {
-        maxZoom: 21,
+        maxZoom: 20,
+        tms: document.getElementById('input-tile-scheme').value === 'tms',
+        bounds: PILOT_BOUNDS,
         opacity: state.overlayOpacity
       }).addTo(map);
       document.getElementById('overlay-status').textContent = 'Loaded custom TMS/XYZ tile layer';
