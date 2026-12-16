@@ -27,6 +27,8 @@
         </div>
         <button id="btn-open-mobile" type="button" class="toolbar-btn primary"><i data-lucide="clipboard-list" class="w-4 h-4"></i> Field log</button>
         <button id="btn-open-sources" type="button" class="toolbar-btn"><i data-lucide="layers" class="w-4 h-4"></i> Imagery sources</button>
+        <button id="btn-compare" type="button" class="toolbar-btn">Compare imagery</button>
+        <button id="btn-print-report" type="button" class="toolbar-btn">Print report</button>
         <button id="btn-reset-demo" type="button" title="Reset both flights to simulated data" class="toolbar-btn reset"><i data-lucide="rotate-ccw" class="w-4 h-4"></i> Reset</button>
       </div>
     </div>
@@ -348,6 +350,21 @@
     </div>
   </div>
 
+  <section id="print-report" aria-label="Printable survey report"></section>
+  <div id="modal-compare" role="dialog" aria-modal="true" aria-labelledby="compare-title" class="modal hidden">
+    <div class="comparison-dialog">
+      <div class="comparison-header"><h2 id="compare-title">Before and after imagery</h2><button id="btn-close-compare" type="button" class="toolbar-btn">Close</button></div>
+      <p>Choose real survey images with the same mapped extent, orientation and aspect ratio. No automated alignment or change measurement. Images are not uploaded or saved.</p>
+      <div class="comparison-inputs">
+        <label>Flight 1 — Before<input type="file" id="compare-file-0" accept="image/jpeg,image/png,image/webp"></label>
+        <label>Flight 2 — After<input type="file" id="compare-file-1" accept="image/jpeg,image/png,image/webp"></label>
+      </div>
+      <label class="compare-check"><input id="compare-aligned" type="checkbox"> I confirm the images are aligned to the same extent and orientation.</label>
+      <p id="comparison-status" role="status">Choose both images.</p>
+      <div id="comparison-view" class="comparison-view hidden"><img id="comparison-before" alt="Baseline image"><img id="comparison-after" alt="Follow-up image"></div>
+      <div class="comparison-range"><span>Before</span><input type="range" id="compare-reveal" aria-label="Follow-up image reveal" min="0" max="100" value="50" disabled><span>After</span><output id="compare-reveal-value">50%</output></div>
+    </div>
+  </div>
   <script src="core.js"></script>
   <script>
     const { escapeHTML: esc, inBounds, nextId, zoneFor, polygonArea, imageBounds, isCleared, withinSevenDays, setField, kpis, parseGeoJSON, joinCSV, csvCell } = Canalytics;
@@ -816,7 +833,7 @@
               <div>Confidence: <strong class="text-slate-800">${esc(item.confidence)}</strong></div>
               <div>Coords: <strong class="text-slate-800">${item.lat.toFixed(5)}, ${item.lng.toFixed(5)}</strong></div>
             </div>
-            <p class="text-[11px] text-slate-700 leading-relaxed">${esc(item.notes)}</p>
+            <p class="text-[11px] text-slate-700 leading-relaxed" data-no-translate>${esc(item.notes)}</p>
           </div>
 
           <div class="record-form space-y-3">
@@ -884,7 +901,7 @@
               <span class="font-semibold text-slate-900 text-sm">${b.area_m2} m² Polygon Footprint</span>
               <span class="px-2 py-0.5 rounded ${b.severity === 'High' ? 'bg-rose-50 text-rose-800' : 'bg-sky-50 text-sky-800'} font-semibold">${esc(b.severity)} Severity</span>
             </div>
-            <p class="text-[11px] text-slate-700 leading-relaxed">${esc(b.notes)}</p>
+            <p class="text-[11px] text-slate-700 leading-relaxed" data-no-translate>${esc(b.notes)}</p>
             <div class="pt-2 border-t border-slate-200">
               <label class="flex items-center gap-2 cursor-pointer">
                 <input id="field-canal-cleared" type="checkbox" ${b.cleared ? 'checked' : ''} class="rounded border-slate-400 bg-slate-100 text-emerald-500" />
@@ -997,7 +1014,7 @@
         const b=currentBottlenecks().find(x=>'canal:'+x.bottleneck_id===state.mobileSelectedId);
         if(!b){state.mobileSelectedId=null;return renderMobileUI();}
         backBtn.classList.remove('hidden');
-        bodyEl.innerHTML=`<div class="record-form"><h3>${esc(b.bottleneck_id)}</h3><p data-no-translate>${esc(b.notes)}</p><label><input id="mob-canal-complete" type="checkbox" ${b.cleared?'checked':''}> Mark canal cleared</label></div>${recordTools(b,'mob-tools')}`;
+        bodyEl.innerHTML=`<div class="record-form"><h3>${esc(b.bottleneck_id)}</h3><p data-no-translate data-no-translate>${esc(b.notes)}</p><label><input id="mob-canal-complete" type="checkbox" ${b.cleared?'checked':''}> Mark canal cleared</label></div>${recordTools(b,'mob-tools')}`;
         bindRecordTools(b,'mob-tools');
         document.getElementById('mob-canal-complete').addEventListener('change',e=>{b.cleared=e.target.checked; renderAll();});
         return;
@@ -1017,7 +1034,7 @@
             <div class="text-xs font-semibold text-sky-800">${esc(item.habitat_type.replace(/_/g, ' '))}</div>
             <div class="text-[11px] text-slate-600">GPS: ${item.lat.toFixed(5)}, ${item.lng.toFixed(5)} • Confidence: ${esc(item.confidence)}</div>
             ${isRoof ? `<div class="p-2 rounded-md bg-amber-50 border border-amber-200 text-[11px] text-amber-900 font-medium">${bi ? 'คำเตือนความปลอดภัย: บนหลังคา — ห้ามปีน (DO NOT CLIMB) แจ้งเจ้าของบ้านหรือส่งต่อสำนักงานเขต' : 'Safety Rule: Elevated or Unknown Access — DO NOT CLIMB. Contact household or escalate to Khet.'}</div>` : ''}
-            <p class="text-[11px] text-slate-700 leading-relaxed">${esc(item.notes)}</p>
+            <p class="text-[11px] text-slate-700 leading-relaxed" data-no-translate>${esc(item.notes)}</p>
             <button id="mob-btn-locate" type="button" class="w-full py-1.5 rounded-md bg-slate-100 hover:bg-slate-200 text-sky-800 text-[11px] font-semibold border border-slate-300">
               ${bi ? 'ดูตำแหน่งบนแผนที่ / Locate Pin on Main Map' : 'Locate Pin on Main Map'}
             </button>
@@ -1564,6 +1581,87 @@
     document.getElementById('mob-filter-all').addEventListener('click', () => { state.mobileFilter = 'all'; state.mobileSelectedId = null; renderMobileUI(); });
     document.getElementById('mob-filter-ground').addEventListener('click', () => { state.mobileFilter = 'ground'; state.mobileSelectedId = null; renderMobileUI(); });
     document.getElementById('mob-filter-pending').addEventListener('click', () => { state.mobileFilter = 'pending'; state.mobileSelectedId = null; renderMobileUI(); });
+
+    // Local image comparison is explicitly user-aligned; no external imagery or registration.
+    const compareModal=document.getElementById('modal-compare'), compareImages=[null,null], compareSerial=[0,0];
+    function refreshComparison() {
+      const [a,b]=compareImages, view=document.getElementById('comparison-view'),status=document.getElementById('comparison-status');
+      const aligned=document.getElementById('compare-aligned').checked;
+      const ratioOK=a&&b&&Math.abs((a.w/a.h)/(b.w/b.h)-1)<=.01;
+      const ready=!!(a&&b&&aligned&&ratioOK);
+      view.classList.toggle?.('hidden',!ready);
+      document.getElementById('compare-reveal').disabled=!ready;
+      status.textContent=!a||!b?'Choose both images.':!ratioOK?'Image aspect ratios differ; export aligned images of the same extent.':!aligned?'Confirm the images share the same extent and orientation.':'Drag the slider to reveal the follow-up image.';
+      if(ready){
+        view.style.aspectRatio=a.w+'/'+a.h;
+        document.getElementById('comparison-before').src=a.url;document.getElementById('comparison-after').src=b.url;
+      }
+    }
+    function clearComparison(){
+      for(let i=0;i<2;i++){
+        compareSerial[i]++;
+        if(compareImages[i])URL.revokeObjectURL(compareImages[i].url);
+        compareImages[i]=null;document.getElementById('compare-file-'+i).value='';
+      }
+      document.getElementById('comparison-before').removeAttribute?.('src');
+      document.getElementById('comparison-after').removeAttribute?.('src');
+      document.getElementById('compare-aligned').checked=false;
+      document.getElementById('compare-reveal').value=50;
+      document.getElementById('comparison-after').style.clipPath='inset(0 50% 0 0)';
+      refreshComparison();
+    }
+    [0,1].forEach(i=>document.getElementById('compare-file-'+i).addEventListener('change',async e=>{
+      const file=e.target.files[0]; if(!file)return;
+      const serial=++compareSerial[i];
+      if(compareImages[i]) URL.revokeObjectURL(compareImages[i].url);
+      compareImages[i]=null;document.getElementById('compare-aligned').checked=false;refreshComparison();
+      if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>25*1024*1024){showToast('Choose JPEG, PNG or WebP under 25 MB');return;}
+      const url=URL.createObjectURL(file);
+      try {
+        const image=new Image();image.src=url;await image.decode();
+        if(image.naturalWidth*image.naturalHeight>60000000||!image.naturalWidth||!image.naturalHeight)throw new Error('Image dimensions exceed limit');
+        if(serial!==compareSerial[i]){URL.revokeObjectURL(url);return;}
+        compareImages[i]={url,w:image.naturalWidth,h:image.naturalHeight};refreshComparison();
+      }catch(err){URL.revokeObjectURL(url);showToast('Image could not be decoded or is too large');}
+    }));
+    document.getElementById('compare-aligned').addEventListener('change',refreshComparison);
+    document.getElementById('compare-reveal').addEventListener('input',e=>{
+      document.getElementById('comparison-after').style.clipPath='inset(0 '+(100-Number(e.target.value))+'% 0 0)';
+      document.getElementById('compare-reveal-value').textContent=e.target.value+'%';
+    });
+    document.getElementById('btn-compare').addEventListener('click',()=>{compareModal.classList.remove('hidden');refreshComparison();});
+    document.getElementById('btn-close-compare').addEventListener('click',()=>{compareModal.classList.add('hidden');clearComparison();});
+    compareModal.addEventListener('click',e=>{if(e.target===compareModal)document.getElementById('btn-close-compare').click();});
+    window.addEventListener('keydown',e=>{if(e.key==='Escape'&&!compareModal.classList.contains?.('hidden'))document.getElementById('btn-close-compare').click();});
+
+    function printableReport() {
+      const scenario=state.scenarios[state.mode],stats=kpis(scenario,state.scenarios.baseline,state.mode);
+      const all=Canalytics.rank([...scenario.containers,...scenario.bottlenecks]);
+      const completed=all.filter(item=>Canalytics.priority(item)==='Completed').length;
+      const photoCount=all.reduce((n,x)=>n+(x.evidence?.length||0),0);
+      const ratio=(n,d)=>d?n+'/'+d+' ('+Math.round(n/d*100)+'%)':'N/A (0 denominator)';
+      return `<h1>Canalytics — Survey report</h1>
+        <p>Khlong Phra Khanong, Bangkok · ${state.mode==='baseline'?'Flight 1 / Baseline':'Flight 2 / Day 30'} · ${Canalytics.today()}</p>
+        <p><strong>${scenario.source==='simulation'?'Simulation — not field results':'Imported — not independently verified'}</strong></p>
+        <table><tbody>
+        <tr><th>First-check flagged sites confirmed wet</th><td>${ratio(stats.detectedWet,stats.verified)}</td></tr>
+        <tr><th>Baseline wet sites verified within 7 days</th><td>${stats.comparable?ratio(stats.completed,stats.cohort):'Not comparable'}</td></tr>
+        <tr><th>Larvae positive among tested wet pins</th><td>${ratio(stats.positive,stats.tested)} · ${stats.wetNow-stats.tested} untested</td></tr>
+        <tr><th>Canal footprint cleared</th><td>${stats.canalCleared.toFixed(1)} / ${stats.canalTotal.toFixed(1)} m²</td></tr>
+        <tr><th>Completed tasks</th><td>${completed}/${all.length}</td></tr>
+        <tr><th>Assigned tasks</th><td>${all.filter(x=>x.assigned_team).length}/${all.length}</td></tr>
+        <tr><th>Attached photos</th><td>${photoCount}</td></tr>
+        </tbody></table>
+        <h2>Priority inventory</h2><table><thead><tr><th>Site ID</th><th>Type</th><th>Priority</th><th>Assigned</th><th>Photos</th></tr></thead>
+        <tbody>${all.map(x=>`<tr><td data-no-translate>${esc(x.pin_id||x.bottleneck_id)}</td><td>${x.pin_id?'Container':'Canal'}</td><td>${Canalytics.priority(x)}</td><td>${x.assigned_team?'Yes':'No'}</td><td>${x.evidence?.length||0}</td></tr>`).join('')}</tbody></table>
+        <p>Operational priorities are not disease-risk estimates. These figures describe surveyed flags only, not population-wide dengue incidence; comparison depends on comparable baseline/follow-up observations. Coordinates, names, notes and photos omitted. Site IDs may still be sensitive.</p>`;
+    }
+    document.getElementById('btn-print-report').addEventListener('click',()=>{
+      document.getElementById('print-report').innerHTML=printableReport();
+      if(typeof translateUI==='function') translateUI();
+      window.print();
+    });
+    window.addEventListener('beforeprint',()=>{document.getElementById('print-report').innerHTML=printableReport();if(typeof translateUI==='function')translateUI();});
 
     // Initial Render
     buildStaticLayers();
