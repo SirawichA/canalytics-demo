@@ -86,8 +86,12 @@
     } else if(key==='initial_water_present') {
       next.initial_water_present=enumValue(value,WATER,'Pending','initial_water_present');
       if(['Yes','No'].includes(next.initial_water_present)) next.inspected_at ||= now;
+    } else if(key==='access_tier') {
+      next.access_tier=enumValue(value,ACCESS,'Unknown','access_tier');
     } else if(key==='water_present') {
+      const oldWater=next.water_present;
       next.water_present=enumValue(value,WATER,'Pending','water_present');
+      if(next.water_present==='Yes' && oldWater!=='Yes') next.larvae_confirmed='Pending';
       if(next.water_present==='No') next.larvae_confirmed='No';
       if(['Pending','Inaccessible'].includes(next.water_present)) { next.larvae_confirmed=next.water_present; next.cleared_at=''; }
       if(['Yes','No'].includes(next.water_present)) {
@@ -219,7 +223,7 @@
     }
     if(sources.has('simulation') && sources.size>1) throw new Error('Do not mix simulated and unlabelled/imported features');
     const source=parsed.canalytics?.source==='simulation'||(sources.size===1&&sources.has('simulation'))?'simulation':'imported';
-    if(parsed.canalytics?.source==='imported' && source==='simulation') throw new Error('Conflicting dataset provenance');
+    if((parsed.canalytics?.source==='imported' && source==='simulation') || (parsed.canalytics?.source==='simulation' && sources.has('imported'))) throw new Error('Conflicting dataset provenance');
     return {containers, bottlenecks, source};
   }
   // RFC-style CSV quoting, escaped quotes, CRLF and quoted multiline cells.
@@ -273,7 +277,9 @@
       v=read(['zone_id']);
       if (v && v !== current.zone_id) throw new Error('Zone mismatch for ' + id);
       v=read(['water_present']); if(v) next.water_present=enumValue(v,WATER,'Pending','water_present');
-      v=read(['larvae_confirmed','larvae_confirmed_dipper']); if(v) next.larvae_confirmed=enumValue(v,LARVAE,'Pending','larvae_confirmed');
+      v=read(['larvae_confirmed','larvae_confirmed_dipper']);
+      if(v) next.larvae_confirmed=enumValue(v,LARVAE,'Pending','larvae_confirmed');
+      else if(next.water_present!==current.water_present) next.larvae_confirmed=next.water_present==='No'?'No':next.water_present==='Yes'?'Pending':next.water_present;
       v=read(['action_taken']); if(v) next.action_taken=enumValue(v,ACTION,'Pending','action_taken');
       for (const key of ['detected_at','inspected_at','cleared_at']) {
         const col=pos([key]);
