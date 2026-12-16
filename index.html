@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Canalytics — Live Pitch Workflow Prototype</title>
+  <title>Canalytics — Pitch Workflow Prototype</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -14,13 +14,15 @@
     #map { height: 580px; width: 100%; z-index: 1; }
     @media (max-width: 1024px) { #map { height: 420px; } }
     .zone-label {
-      background: transparent;
-      border: none;
-      box-shadow: none;
-      color: rgba(255, 255, 255, 0.85);
+      background: rgba(15, 23, 42, 0.78);
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      border-radius: 4px;
+      padding: 1px 4px;
+      color: rgba(241, 245, 249, 0.95);
       font-weight: 700;
-      font-size: 11px;
-      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+      font-size: 10px;
+      line-height: 1.2;
+      white-space: nowrap;
       pointer-events: none;
     }
     .custom-pin {
@@ -31,10 +33,19 @@
       font-weight: 700;
       font-size: 10px;
       color: #ffffff;
-      box-shadow: 0 2px 6px rgba(0,0,0,0.45);
+      box-shadow: 0 2px 6px rgba(0,0,0,0.5);
       transition: transform 0.15s ease;
     }
     .custom-pin:hover { transform: scale(1.15); }
+    /* Dark-theme custom scrollbars */
+    .dark-scroll {
+      scrollbar-width: thin;
+      scrollbar-color: #334155 #0f172a;
+    }
+    .dark-scroll::-webkit-scrollbar { width: 7px; height: 7px; }
+    .dark-scroll::-webkit-scrollbar-track { background: #0f172a; border-radius: 9999px; }
+    .dark-scroll::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+    .dark-scroll::-webkit-scrollbar-thumb:hover { background: #475569; }
   </style>
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col">
@@ -43,29 +54,29 @@
   <header class="bg-slate-900 border-b border-slate-800 px-4 py-3">
     <div class="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-3">
       <div class="flex items-center gap-3">
-        <div class="w-9 h-9 rounded-lg bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400">
+        <div class="w-9 h-9 rounded-lg bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400 shrink-0">
           <i data-lucide="radar" class="w-5 h-5"></i>
         </div>
         <div>
           <div class="flex items-center gap-2 flex-wrap">
             <h1 class="text-base font-bold tracking-tight text-white">Canalytics</h1>
             <span class="text-[11px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40">
-              Prototype Workflow Demo • Open Imagery + Simulated Field Log
+              Prototype Demo • Simulated Field Data
             </span>
           </div>
-          <p class="text-xs text-slate-400">
-            DJI M4TD RGB+Zoom Pipeline • WebODM + QGIS (EPSG:32647) • Khlong Phra Khanong Canal Corridor
+          <p class="text-xs text-slate-300">
+            Finding hidden rooftop &amp; canal dengue breeding water with drones and local volunteers — Khlong Phra Khanong, Bangkok
           </p>
         </div>
       </div>
 
       <div class="flex items-center gap-2 flex-wrap">
-        <div class="inline-flex rounded-lg bg-slate-800 p-1 border border-slate-700" role="group" aria-label="Scenario switcher">
+        <div class="inline-flex rounded-lg bg-slate-800 p-1 border border-slate-700" role="group" aria-label="Flight scenario switcher">
           <button id="btn-baseline" type="button" class="px-3 py-1.5 text-xs font-semibold rounded-md bg-emerald-600 text-white transition">
-            Flight 1: Baseline
+            Flight 1: Baseline (Day 0)
           </button>
           <button id="btn-post30" type="button" class="px-3 py-1.5 text-xs font-semibold rounded-md text-slate-300 hover:text-white transition">
-            Day 30: Post-Action
+            Flight 2: Day 30 Re-Survey
           </button>
         </div>
         <button id="btn-open-mobile" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/40 transition">
@@ -76,42 +87,50 @@
           <i data-lucide="globe" class="w-3.5 h-3.5"></i>
           Open-Source Tiles
         </button>
+        <button id="btn-reset-demo" type="button" title="Reset simulated edits" class="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition">
+          <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+          Reset
+        </button>
       </div>
     </div>
   </header>
 
-  <!-- Main Grid -->
+  <!-- Main Grid: Mobile leads with Map -> Queue -> Metrics/Setup; Desktop is Metrics/Setup | Map | Queue -->
   <main class="flex-1 max-w-[1600px] w-full mx-auto p-4 grid grid-cols-1 lg:grid-cols-12 gap-4">
 
-    <!-- Left Control & KPI Sidebar -->
-    <aside class="lg:col-span-3 flex flex-col gap-4">
+    <!-- Left Control & KPI Sidebar (order-3 on mobile, order-1 on desktop) -->
+    <aside class="order-3 lg:order-1 lg:col-span-3 flex flex-col gap-4">
 
-      <!-- Live WHO/DDC KPI Panel -->
+      <!-- Simulated Pilot KPI Panel -->
       <section class="bg-slate-900 border border-slate-800 rounded-xl p-4">
-        <div class="flex items-center justify-between mb-3">
-          <h2 class="text-xs font-bold uppercase tracking-wider text-slate-300">Live Pilot Metrics</h2>
-          <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">25 Houses</span>
+        <div class="flex items-center justify-between gap-2 mb-3">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-slate-300">Simulated Pilot Metrics</h2>
+          <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">Simulated • 25 Houses</span>
         </div>
         <div class="grid grid-cols-2 gap-2.5">
           <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-2.5">
-            <div class="text-[11px] text-slate-400">Drone Precision</div>
+            <div class="text-[11px] text-slate-400">Drone Precision &amp; Recall</div>
             <div id="kpi-precision" class="text-xl font-bold text-emerald-400 mt-0.5">--%</div>
-            <div id="kpi-precision-sub" class="text-[10px] text-slate-500">Water confirmed</div>
+            <div id="kpi-precision-sub" class="text-[10px] text-slate-400">Water confirmed</div>
+            <div class="text-[10px] text-slate-500 mt-0.5">Ref. recall ~36% (1:2.8 vs. ground)</div>
           </div>
           <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-2.5">
             <div class="text-[11px] text-slate-400">7-Day Clearance</div>
             <div id="kpi-clearance" class="text-xl font-bold text-sky-400 mt-0.5">--%</div>
-            <div id="kpi-clearance-sub" class="text-[10px] text-slate-500">Hotspots resolved</div>
+            <div id="kpi-clearance-sub" class="text-[10px] text-slate-400">Hotspots cleared</div>
+            <div class="text-[10px] text-slate-500 mt-0.5">Simulated volunteer log</div>
           </div>
           <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-2.5">
-            <div class="text-[11px] text-slate-400">Container Index</div>
+            <div class="text-[11px] text-slate-400">Larvae-Positive (Flagged)</div>
             <div id="kpi-ci" class="text-xl font-bold text-amber-400 mt-0.5">--%</div>
-            <div id="kpi-bi" class="text-[10px] text-slate-400">Breteau Index: --</div>
+            <div id="kpi-bi" class="text-[10px] text-slate-400">Flagged wet pins only</div>
+            <div class="text-[10px] text-slate-500 mt-0.5">Not a full house-to-house CI/BI</div>
           </div>
           <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-2.5">
-            <div class="text-[11px] text-slate-400">Canal Plastic</div>
+            <div class="text-[11px] text-slate-400">Canal Plastic Cleared</div>
             <div id="kpi-canal" class="text-xl font-bold text-indigo-400 mt-0.5">-- m²</div>
-            <div id="kpi-canal-sub" class="text-[10px] text-slate-500">Cleared / Mapped</div>
+            <div id="kpi-canal-sub" class="text-[10px] text-slate-400">cleared of -- m² mapped</div>
+            <div class="text-[10px] text-slate-500 mt-0.5">Simulated waste-bank log</div>
           </div>
         </div>
       </section>
@@ -125,14 +144,14 @@
               <input id="toggle-containers" type="checkbox" checked class="rounded border-slate-600 bg-slate-800 text-emerald-500 focus:ring-emerald-500" />
               <span>Layer A: Suspect Containers</span>
             </span>
-            <span class="text-[10px] text-slate-400">Points (10)</span>
+            <span id="layer-a-count" class="text-[10px] text-slate-400">Points (10)</span>
           </label>
           <label class="flex items-center justify-between cursor-pointer">
             <span class="flex items-center gap-2">
               <input id="toggle-bottlenecks" type="checkbox" checked class="rounded border-slate-600 bg-slate-800 text-sky-500 focus:ring-sky-500" />
               <span>Layer B: Canal Plastic Dams</span>
             </span>
-            <span class="text-[10px] text-slate-400">Polygons (3)</span>
+            <span id="layer-b-count" class="text-[10px] text-slate-400">Polygons (3)</span>
           </label>
           <label class="flex items-center justify-between cursor-pointer">
             <span class="flex items-center gap-2">
@@ -154,10 +173,13 @@
       <!-- Custom Open-Source Orthophoto Overlay -->
       <section class="bg-slate-900 border border-slate-800 rounded-xl p-4">
         <h2 class="text-xs font-bold uppercase tracking-wider text-slate-300 mb-2">Load High-Res Orthophoto</h2>
-        <p class="text-[11px] text-slate-400 mb-3">
-          Overlay a local PNG/JPG orthophoto (e.g., from Zenodo 22083452 or WebODM) or paste an OpenAerialMap TMS URL.
+        <p class="text-[11px] text-slate-400 mb-2.5">
+          Overlay a cropped WebODM PNG/JPG, test a built-in 2 cm/px resolution stand-in, or paste an OpenAerialMap TMS URL.
         </p>
         <div class="space-y-2.5">
+          <button id="btn-sample-ortho" type="button" class="w-full py-1.5 px-2.5 text-xs font-semibold rounded-md bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-emerald-500/40 transition">
+            Preview 2 cm/px Resolution Stand-In
+          </button>
           <label class="block">
             <span class="sr-only">Upload local orthophoto image</span>
             <input id="input-ortho-file" type="file" accept="image/png,image/jpeg,image/webp" class="block w-full text-[11px] text-slate-300 file:mr-2 file:py-1.5 file:px-2.5 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-emerald-600 file:text-white hover:file:bg-emerald-500 cursor-pointer" />
@@ -180,11 +202,11 @@
         <h2 class="text-xs font-bold uppercase tracking-wider text-slate-300 mb-2.5">QGIS Sync &amp; Field Exports</h2>
         <label class="block mb-2">
           <span class="block text-[11px] text-slate-400 mb-1">Import QGIS GeoJSON (Layers A &amp; B)</span>
-          <input id="input-geojson-file" type="file" accept=".geojson,.json,application/geo+json,application/json" class="block w-full text-[11px] text-slate-300 file:mr-2 file:py-1 file:px-2.5 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-sky-600 file:text-white hover:file:bg-sky-500 cursor-pointer" />
+          <input id="input-geojson-file" type="file" accept=".geojson,.json,application/geo+json,application/json" class="block w-full text-[11px] text-slate-300 file:mr-2 file:py-1.5 file:px-2.5 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-sky-600 file:text-white hover:file:bg-sky-500 cursor-pointer" />
         </label>
         <label class="block mb-2.5">
           <span class="block text-[11px] text-slate-400 mb-1">Import Ground-Truthing CSV (Join on pin_id)</span>
-          <input id="input-csv-file" type="file" accept=".csv,text/csv" class="block w-full text-[11px] text-slate-300 file:mr-2 file:py-1 file:px-2.5 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-indigo-600 file:text-white hover:file:bg-indigo-500 cursor-pointer" />
+          <input id="input-csv-file" type="file" accept=".csv,text/csv" class="block w-full text-[11px] text-slate-300 file:mr-2 file:py-1.5 file:px-2.5 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-indigo-600 file:text-white hover:file:bg-indigo-500 cursor-pointer" />
         </label>
         <div class="grid grid-cols-2 gap-2">
           <button id="btn-export-geojson" type="button" class="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-emerald-300 transition">
@@ -199,15 +221,15 @@
       </section>
     </aside>
 
-    <!-- Center Map Panel -->
-    <section class="lg:col-span-6 flex flex-col gap-3">
+    <!-- Center Map Panel (order-1 on mobile, order-2 on desktop) -->
+    <section class="order-1 lg:order-2 lg:col-span-6 flex flex-col gap-3">
       <div class="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden relative">
         <div class="px-3 py-2 bg-slate-900/95 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div class="flex items-center gap-2 text-slate-300">
-            <i data-lucide="map-pin" class="w-3.5 h-3.5 text-emerald-400"></i>
-            <span class="font-semibold">Khlong Phra Khanong Canal Block</span>
-            <span class="text-slate-500">|</span>
-            <span class="text-slate-400">90° Nadir • 40–60 m AGL • ~1.5 cm/px M4TD Spec</span>
+          <div class="flex items-center gap-2 text-slate-300 flex-wrap">
+            <i data-lucide="map-pin" class="w-3.5 h-3.5 text-emerald-400 shrink-0"></i>
+            <span class="font-semibold">Khlong Phra Khanong Block</span>
+            <span class="text-slate-500 hidden sm:inline">|</span>
+            <span id="map-flight-badge" class="text-[11px] text-slate-400">Flight 1 Baseline • ~1.5 cm/px M4TD Spec • WebODM + QGIS (EPSG:32647)</span>
           </div>
           <div class="flex items-center gap-2">
             <button id="btn-drop-pin" type="button" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-medium text-emerald-300 transition">
@@ -221,23 +243,31 @@
 
         <div id="map"></div>
 
-        <!-- Map Legend -->
-        <div class="px-3 py-2 bg-slate-900 border-t border-slate-800 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-slate-300">
+        <!-- Map Legend: Distinct colors & full canal polygon meanings -->
+        <div class="px-3 py-2.5 bg-slate-900 border-t border-slate-800 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-slate-300">
           <span class="inline-flex items-center gap-1.5">
-            <span class="w-3 h-3 rounded-full bg-emerald-500 border border-white inline-block"></span>
-            Ground Accessible (Volunteer Clears)
+            <span class="w-3 h-3 rounded-full bg-emerald-500 border-2 border-white inline-block"></span>
+            Ground Accessible (Active)
           </span>
           <span class="inline-flex items-center gap-1.5">
-            <span class="w-3 h-3 rounded-full bg-amber-500 border border-white inline-block"></span>
-            Elevated Roof (No Climbing • Photo Notice / Khet)
+            <span class="w-3 h-3 rounded-full bg-amber-500 border-2 border-white inline-block"></span>
+            Elevated Roof (No Climbing)
           </span>
           <span class="inline-flex items-center gap-1.5">
-            <span class="w-3 h-3 rounded-sm bg-sky-500/40 border border-sky-400 inline-block"></span>
-            Canal Plastic Bottleneck
-          </span>
-          <span class="inline-flex items-center gap-1.5">
-            <span class="w-3 h-3 rounded-full bg-slate-500 border-2 border-emerald-400 inline-block"></span>
+            <span class="w-3.5 h-3.5 rounded-full bg-slate-600 border border-dashed border-slate-200 text-[8px] font-bold text-white inline-flex items-center justify-center">✓</span>
             Cleared (7d)
+          </span>
+          <span class="inline-flex items-center gap-1.5">
+            <span class="w-3 h-3 rounded-sm bg-rose-500/45 border border-rose-400 inline-block"></span>
+            Canal Plastic: High Severity
+          </span>
+          <span class="inline-flex items-center gap-1.5">
+            <span class="w-3 h-3 rounded-sm bg-sky-500/45 border border-sky-400 inline-block"></span>
+            Canal Plastic: Med/Low
+          </span>
+          <span class="inline-flex items-center gap-1.5">
+            <span class="w-3 h-3 rounded-sm bg-emerald-500/25 border border-emerald-400 inline-block"></span>
+            Canal Cleared
           </span>
         </div>
       </div>
@@ -246,7 +276,7 @@
       <div class="bg-slate-900 border border-slate-800 rounded-xl p-3 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
         <div class="bg-slate-950/60 rounded-lg p-2.5 border border-slate-800">
           <div class="font-semibold text-emerald-400 mb-0.5">Sensor Honesty</div>
-          <p class="text-[11px] text-slate-400">RGB + 168mm zoom flags physical containers; thermal is microclimate context only. Every pin is dipper-verified on foot.</p>
+          <p class="text-[11px] text-slate-400">RGB + 168mm zoom flags physical containers; thermal is microclimate context only. Every pin is dipper-checked on foot.</p>
         </div>
         <div class="bg-slate-950/60 rounded-lg p-2.5 border border-slate-800">
           <div class="font-semibold text-sky-400 mb-0.5">Vector Ecology Split</div>
@@ -254,13 +284,13 @@
         </div>
         <div class="bg-slate-950/60 rounded-lg p-2.5 border border-slate-800">
           <div class="font-semibold text-amber-400 mb-0.5">Literature Anchor</div>
-          <p class="text-[11px] text-slate-400">Replicates Valdez-Delgado et al. (2021) RGB rooftop mapping + adds ExG vegetation proxy &amp; indoor community workshops.</p>
+          <p class="text-[11px] text-slate-400">Builds on Valdez-Delgado et al. (2021) RGB rooftop mapping (1:2.8 drone-to-ground ratio) + adds ExG vegetation proxy &amp; community workshops.</p>
         </div>
       </div>
     </section>
 
-    <!-- Right Inspector & Ground-Truthing Panel -->
-    <aside class="lg:col-span-3 bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-col max-h-[700px]">
+    <!-- Right Inspector & Ground-Truthing Panel (order-2 on mobile, order-3 on desktop) -->
+    <aside class="order-2 lg:order-3 lg:col-span-3 bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-col max-h-[700px]">
       <div class="flex items-center justify-between pb-3 border-b border-slate-800">
         <h2 id="inspector-title" class="text-xs font-bold uppercase tracking-wider text-slate-300">Hotspot Queue (13)</h2>
         <button id="btn-show-list" type="button" class="hidden text-[11px] font-medium text-sky-400 hover:text-sky-300">
@@ -268,7 +298,7 @@
         </button>
       </div>
 
-      <div id="inspector-body" class="flex-1 overflow-y-auto pt-3 space-y-2.5 text-xs">
+      <div id="inspector-body" class="flex-1 overflow-y-auto dark-scroll pt-3 pr-1 space-y-2.5 text-xs">
         <!-- Populated dynamically -->
       </div>
     </aside>
@@ -280,21 +310,21 @@
 
   <!-- Open-Source Orthophoto Sources Modal -->
   <div id="modal-sources" class="fixed inset-0 z-[9999] hidden bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-2xl w-full p-5 shadow-2xl max-h-[90vh] overflow-y-auto">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-2xl w-full p-5 shadow-2xl max-h-[90vh] overflow-y-auto dark-scroll">
       <div class="flex items-center justify-between pb-3 border-b border-slate-800">
-        <h3 class="text-base font-bold text-white">Verified High-Resolution Open-Source Orthophoto Sources</h3>
+        <h3 class="text-base font-bold text-white">Open-Source High-Resolution Orthophoto Sources</h3>
         <button id="btn-close-sources" type="button" class="text-slate-400 hover:text-white p-1">
           <i data-lucide="x" class="w-5 h-5"></i>
         </button>
       </div>
       <div class="space-y-3 py-4 text-xs text-slate-300">
-        <div class="p-3 rounded-xl bg-slate-950 border border-emerald-500/30">
-          <div class="flex items-center justify-between gap-2 mb-1">
-            <span class="font-bold text-emerald-400">1. Zenodo Record 22083452 (Recommended Match)</span>
-            <span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[10px] font-semibold">~2.3 cm/px • ODM GeoTIFF</span>
+        <div class="p-3 rounded-xl bg-slate-950 border border-amber-500/35">
+          <div class="flex items-center justify-between gap-2 mb-1 flex-wrap">
+            <span class="font-bold text-amber-300">1. Zenodo Record 22083452 (Resolution Stand-In Only — Maputo)</span>
+            <span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-200 text-[10px] font-semibold">~2.3 cm/px • 1.1–1.6 GB GeoTIFFs</span>
           </div>
           <p class="text-slate-400 mb-2">
-            High-Resolution UAV Orthophoto Mosaics of Chamanculo C (informal settlement with urban flooding risk, corrugated metal roofs, narrow alleys). Captured with a 1/1.3" CMOS sensor (same optical class as M4TD wide RGB) and stitched in OpenDroneMap.
+            Chamanculo C, Maputo informal settlement orthophotos captured on a 1/1.3" CMOS sensor and stitched in OpenDroneMap. <strong>Note:</strong> Because these tiles are from Mozambique, use them only in QGIS as a resolution benchmark—not georeferenced to Bangkok pins. For quick browser testing, use the built-in <em>Preview 2 cm/px Resolution Stand-In</em> button.
           </p>
           <a href="https://zenodo.org/records/22083452" target="_blank" rel="noopener noreferrer" class="text-sky-400 hover:underline font-medium">
             https://zenodo.org/records/22083452
@@ -302,12 +332,12 @@
         </div>
 
         <div class="p-3 rounded-xl bg-slate-950 border border-slate-800">
-          <div class="flex items-center justify-between gap-2 mb-1">
+          <div class="flex items-center justify-between gap-2 mb-1 flex-wrap">
             <span class="font-bold text-sky-400">2. OpenAerialMap (HOTOSM Catalog &amp; STAC API)</span>
             <span class="px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 text-[10px] font-semibold">CC BY 4.0 • GeoTIFF &amp; TMS</span>
           </div>
           <p class="text-slate-400 mb-2">
-            Over 22,000 openly licensed drone and satellite orthophotos, often at few-centimeter resolution. Filter by Southeast Asia / Thailand and copy the TMS URL directly into the "Load High-Res Orthophoto" box on the left.
+            Openly licensed UAV and satellite orthophotos. Filter by Southeast Asia / Thailand and paste a TMS URL directly into <em>Load High-Res Orthophoto</em>.
           </p>
           <div class="flex flex-wrap gap-3">
             <a href="https://imagery.hotosm.org/" target="_blank" rel="noopener noreferrer" class="text-sky-400 hover:underline font-medium">https://imagery.hotosm.org/</a>
@@ -316,21 +346,17 @@
         </div>
 
         <div class="p-3 rounded-xl bg-slate-950 border border-slate-800">
-          <div class="flex items-center justify-between gap-2 mb-1">
-            <span class="font-bold text-amber-400">3. OpenDroneMap Sample Datasets (ODMdata)</span>
-            <span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[10px] font-semibold">Raw Drone Sets • WebODM</span>
+          <div class="flex items-center justify-between gap-2 mb-1 flex-wrap">
+            <span class="font-bold text-emerald-400">3. OpenDroneMap Sample Datasets (ODMdata)</span>
+            <span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[10px] font-semibold">Raw Drone Sets • WebODM</span>
           </div>
           <p class="text-slate-400 mb-2">
-            Official raw drone image sets for testing your local WebODM stitching pipeline before flying your M4TD in Bangkok.
+            Raw drone image sets for testing your local WebODM stitching pipeline before flying your M4TD in Bangkok.
           </p>
           <div class="flex flex-wrap gap-3">
             <a href="https://github.com/OpenDroneMap/ODMdata" target="_blank" rel="noopener noreferrer" class="text-sky-400 hover:underline font-medium">GitHub: OpenDroneMap/ODMdata</a>
             <a href="https://www.opendronemap.org/odm/datasets/" target="_blank" rel="noopener noreferrer" class="text-sky-400 hover:underline font-medium">ODM Datasets Portal</a>
           </div>
-        </div>
-
-        <div class="p-3 rounded-xl bg-slate-800/60 border border-slate-700 text-[11px] text-slate-300">
-          <strong>Quick Tip for Live Pitch:</strong> Download one GeoTIFF tile from Zenodo 22083452, export a cropped PNG in QGIS, and drop it into the <em>Load High-Res Orthophoto</em> input on the left—zero internet needed for the high-res tile during screen-share.
         </div>
       </div>
     </div>
@@ -347,24 +373,29 @@
       </div>
 
       <!-- Mobile App Header -->
-      <div class="bg-slate-950 border-b border-slate-800 px-4 py-3 flex items-center justify-between">
-        <div>
+      <div class="bg-slate-950 border-b border-slate-800 px-4 py-3 flex items-center justify-between gap-2">
+        <div class="min-w-0">
           <div class="flex items-center gap-1.5">
-            <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
-            <h3 class="text-sm font-bold text-white">Canalytics Field</h3>
+            <span class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span>
+            <h3 class="text-sm font-bold text-white truncate">Canalytics Field</h3>
           </div>
-          <p class="text-[10px] text-slate-400">Mobile GPS Pin Package • OrSorMor / Youth Volunteer</p>
+          <p id="mob-subtitle" class="text-[10px] text-slate-400 truncate">อสม. / OrSorMor Volunteer Pin Package</p>
         </div>
-        <button id="btn-close-mobile" type="button" class="p-1.5 rounded-full bg-slate-800 text-slate-300 hover:text-white">
-          <i data-lucide="x" class="w-4 h-4"></i>
-        </button>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button id="btn-mob-lang" type="button" class="px-2 py-1 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-bold text-sky-300">
+            EN + ไทย
+          </button>
+          <button id="btn-close-mobile" type="button" class="p-1.5 rounded-full bg-slate-800 text-slate-300 hover:text-white">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
       </div>
 
       <!-- Mobile Summary Strip + Filter Pills -->
       <div class="bg-slate-900 px-4 py-2.5 border-b border-slate-800 space-y-2">
         <div class="flex items-center justify-between text-[11px]">
-          <span class="text-slate-300 font-medium">Khlong Phra Khanong Block</span>
-          <span id="mobile-progress" class="font-bold text-emerald-400">6/10 Cleared</span>
+          <span class="text-slate-300 font-medium">คลองพระโขนง • Khlong Phra Khanong</span>
+          <span id="mobile-progress" class="font-bold text-emerald-400">0/10 Cleared</span>
         </div>
         <div class="grid grid-cols-3 gap-1.5" role="group" aria-label="Mobile pin filter">
           <button id="mob-filter-all" type="button" class="py-1 text-[11px] font-semibold rounded-lg bg-emerald-600 text-white">All Pins</button>
@@ -374,13 +405,13 @@
       </div>
 
       <!-- Mobile Scrollable Body -->
-      <div id="mobile-body" class="flex-1 overflow-y-auto p-3.5 space-y-2.5 bg-slate-950 text-xs">
+      <div id="mobile-body" class="flex-1 overflow-y-auto dark-scroll p-3.5 space-y-2.5 bg-slate-950 text-xs">
         <!-- Populated dynamically -->
       </div>
 
       <!-- Phone Bottom Bar -->
       <div class="bg-slate-900 border-t border-slate-800 px-4 py-2.5 flex items-center justify-between text-[10px] text-slate-400">
-        <span>Synced live with KPI Dashboard</span>
+        <span>Updates simulated dashboard</span>
         <button id="btn-mobile-back-list" type="button" class="hidden font-semibold text-sky-400 hover:text-sky-300">All Pins</button>
       </div>
     </div>
@@ -394,32 +425,35 @@
       [13.71037, 100.59648]
     ];
 
-    // --- Simulated Workflow Datasets (Baseline vs Day 30) ---
+    // --- True Flight 1 Baseline (Day 0: 0% cleared yet; 8/10 checked, 6 hold water, 4 larvae-positive) ---
     function createBaselineContainers() {
       return [
-        { pin_id: 'KLT-001', zone_id: 'A-02', lat: 13.71014, lng: 100.59522, habitat_type: 'Uncovered_Drum_Bucket', access_tier: 'Ground_Accessible', confidence: 'High', water_present: 'Yes', larvae_confirmed: 'Yes', action_taken: 'Emptied', cleared_7d: true, notes: 'Blue 200L rainwater drum beside north-bank alley; tele-zoom confirmed open rim.' },
-        { pin_id: 'KLT-002', zone_id: 'A-03', lat: 13.71006, lng: 100.59575, habitat_type: 'Blocked_Gutter', access_tier: 'Elevated_Roof', confidence: 'High', water_present: 'Yes', larvae_confirmed: 'Yes', action_taken: 'Escalated_to_Khet', cleared_7d: false, notes: '2nd-story zinc roof gutter clogged with leaves; photo notice issued to homeowner (no climbing).' },
-        { pin_id: 'KLT-003', zone_id: 'B-04', lat: 13.70986, lng: 100.59616, habitat_type: 'Tire', access_tier: 'Ground_Accessible', confidence: 'High', water_present: 'Yes', larvae_confirmed: 'Yes', action_taken: 'Emptied', cleared_7d: true, notes: 'Stack of 4 discarded motorbike tires behind canal-side repair stall.' },
-        { pin_id: 'KLT-004', zone_id: 'B-01', lat: 13.70986, lng: 100.59496, habitat_type: 'Sagging_Tarp', access_tier: 'Elevated_Roof', confidence: 'High', water_present: 'Yes', larvae_confirmed: 'No', action_taken: 'Pending', cleared_7d: false, notes: 'Blue plastic roof tarp holding rainwater pocket; homeowner contacted.' },
-        { pin_id: 'KLT-005', zone_id: 'C-02', lat: 13.70928, lng: 100.59534, habitat_type: 'Flooded_Vacant_Lot', access_tier: 'Ground_Accessible', confidence: 'High', water_present: 'Yes', larvae_confirmed: 'Yes', action_taken: 'Bti_Applied', cleared_7d: true, notes: 'Overgrown canal-edge lot flagged via RGB ExG index; Bti applied under health center guidance.' },
-        { pin_id: 'KLT-006', zone_id: 'A-04', lat: 13.71016, lng: 100.59614, habitat_type: 'Uncovered_Drum_Bucket', access_tier: 'Ground_Accessible', confidence: 'Medium', water_present: 'No', larvae_confirmed: 'No', action_taken: 'Emptied', cleared_7d: true, notes: 'False positive example: dark shadow inside dry bucket confirmed empty on foot.' },
-        { pin_id: 'KLT-007', zone_id: 'A-01', lat: 13.71018, lng: 100.59488, habitat_type: 'Tire', access_tier: 'Elevated_Roof', confidence: 'Medium', water_present: 'Pending', larvae_confirmed: 'Pending', action_taken: 'Pending', cleared_7d: false, notes: 'Old tires weighting down corrugated roof sheet; awaiting tele-zoom + resident check.' },
-        { pin_id: 'KLT-008', zone_id: 'B-02', lat: 13.70976, lng: 100.59528, habitat_type: 'Uncovered_Drum_Bucket', access_tier: 'Ground_Accessible', confidence: 'High', water_present: 'Yes', larvae_confirmed: 'No', action_taken: 'Covered', cleared_7d: true, notes: 'Household water storage jar beside white warehouse roof fitted with mesh cover.' },
-        { pin_id: 'KLT-009', zone_id: 'C-03', lat: 13.70948, lng: 100.59586, habitat_type: 'Blocked_Gutter', access_tier: 'Elevated_Roof', confidence: 'Medium', water_present: 'Pending', larvae_confirmed: 'Pending', action_taken: 'Pending', cleared_7d: false, notes: 'Canal-front timber roof gutter; scheduled for photo notice and Khet escalation.' },
-        { pin_id: 'KLT-010', zone_id: 'B-03', lat: 13.70966, lng: 100.59572, habitat_type: 'Sagging_Tarp', access_tier: 'Ground_Accessible', confidence: 'Medium', water_present: 'No', larvae_confirmed: 'No', action_taken: 'Emptied', cleared_7d: true, notes: 'False positive example: dry folded tarpaulin on courtyard roof verified on foot.' }
+        { pin_id: 'KLT-001', zone_id: 'A-02', flight_tag: 'Baseline', lat: 13.71014, lng: 100.59522, habitat_type: 'Uncovered_Drum_Bucket', access_tier: 'Ground_Accessible', confidence: 'High', water_present: 'Yes', larvae_confirmed: 'Yes', action_taken: 'Pending', cleared_7d: false, notes: 'Blue 200L rainwater drum beside north-bank alley; tele-zoom confirmed open rim.' },
+        { pin_id: 'KLT-002', zone_id: 'A-03', flight_tag: 'Baseline', lat: 13.71006, lng: 100.59575, habitat_type: 'Blocked_Gutter', access_tier: 'Elevated_Roof', confidence: 'High', water_present: 'Yes', larvae_confirmed: 'Yes', action_taken: 'Escalated_to_Khet', cleared_7d: false, notes: '2nd-story zinc roof gutter clogged with leaves; photo notice issued to homeowner (no climbing).' },
+        { pin_id: 'KLT-003', zone_id: 'B-04', flight_tag: 'Baseline', lat: 13.70976, lng: 100.59620, habitat_type: 'Tire', access_tier: 'Ground_Accessible', confidence: 'High', water_present: 'Yes', larvae_confirmed: 'Yes', action_taken: 'Pending', cleared_7d: false, notes: 'Stack of 4 discarded motorbike tires behind canal-side repair stall.' },
+        { pin_id: 'KLT-004', zone_id: 'B-01', flight_tag: 'Baseline', lat: 13.70986, lng: 100.59496, habitat_type: 'Sagging_Tarp', access_tier: 'Elevated_Roof', confidence: 'High', water_present: 'Yes', larvae_confirmed: 'No', action_taken: 'Pending', cleared_7d: false, notes: 'Blue plastic roof tarp holding rainwater pocket; homeowner contacted.' },
+        { pin_id: 'KLT-005', zone_id: 'C-02', flight_tag: 'Baseline', lat: 13.70928, lng: 100.59534, habitat_type: 'Flooded_Vacant_Lot', access_tier: 'Ground_Accessible', confidence: 'High', water_present: 'Yes', larvae_confirmed: 'Yes', action_taken: 'Pending', cleared_7d: false, notes: 'Overgrown canal-edge lot flagged via RGB ExG index; scheduled for Bti under health center guidance.' },
+        { pin_id: 'KLT-006', zone_id: 'A-04', flight_tag: 'Baseline', lat: 13.71016, lng: 100.59614, habitat_type: 'Uncovered_Drum_Bucket', access_tier: 'Ground_Accessible', confidence: 'Medium', water_present: 'No', larvae_confirmed: 'No', action_taken: 'Pending', cleared_7d: false, notes: 'False positive example: dark shadow inside dry bucket confirmed empty on foot.' },
+        { pin_id: 'KLT-007', zone_id: 'A-01', flight_tag: 'Baseline', lat: 13.71018, lng: 100.59488, habitat_type: 'Tire', access_tier: 'Elevated_Roof', confidence: 'Medium', water_present: 'Pending', larvae_confirmed: 'Pending', action_taken: 'Pending', cleared_7d: false, notes: 'Old tires weighting down corrugated roof sheet; awaiting tele-zoom + resident check.' },
+        { pin_id: 'KLT-008', zone_id: 'B-02', flight_tag: 'Baseline', lat: 13.70976, lng: 100.59528, habitat_type: 'Uncovered_Drum_Bucket', access_tier: 'Ground_Accessible', confidence: 'High', water_present: 'Yes', larvae_confirmed: 'No', action_taken: 'Pending', cleared_7d: false, notes: 'Household water storage jar beside white warehouse roof; slated for mesh cover.' },
+        { pin_id: 'KLT-009', zone_id: 'C-03', flight_tag: 'Baseline', lat: 13.70941, lng: 100.59592, habitat_type: 'Blocked_Gutter', access_tier: 'Elevated_Roof', confidence: 'Medium', water_present: 'Pending', larvae_confirmed: 'Pending', action_taken: 'Pending', cleared_7d: false, notes: 'Canal-front timber roof gutter; scheduled for photo notice and Khet escalation.' },
+        { pin_id: 'KLT-010', zone_id: 'B-03', flight_tag: 'Baseline', lat: 13.70966, lng: 100.59572, habitat_type: 'Sagging_Tarp', access_tier: 'Ground_Accessible', confidence: 'Medium', water_present: 'No', larvae_confirmed: 'No', action_taken: 'Pending', cleared_7d: false, notes: 'False positive example: dry folded tarpaulin on courtyard roof verified on foot.' }
       ];
     }
 
+    // --- True Flight 2 Re-Survey (Day 30: resolved Flight 1 pins + 1 recurring roof pin + 3 brand-new detections) ---
     function createPost30Containers() {
-      const base = createBaselineContainers();
-      return base.map(p => {
-        if (p.pin_id === 'KLT-002') return { ...p, action_taken: 'Escalated_to_Khet', cleared_7d: true };
-        if (p.pin_id === 'KLT-004') return { ...p, action_taken: 'Emptied', cleared_7d: true };
-        if (p.pin_id === 'KLT-007') return { ...p, water_present: 'Yes', larvae_confirmed: 'No', action_taken: 'Emptied', cleared_7d: true };
-        if (p.pin_id === 'KLT-009') return { ...p, water_present: 'Yes', larvae_confirmed: 'No', action_taken: 'Escalated_to_Khet', cleared_7d: true };
-        if (p.pin_id === 'KLT-001' || p.pin_id === 'KLT-003') return { ...p, larvae_confirmed: 'No', cleared_7d: true };
-        return p;
-      });
+      return [
+        { pin_id: 'KLT-001', zone_id: 'A-02', flight_tag: 'Resolved (F1)', lat: 13.71014, lng: 100.59522, habitat_type: 'Uncovered_Drum_Bucket', access_tier: 'Ground_Accessible', confidence: 'High', water_present: 'No', larvae_confirmed: 'No', action_taken: 'Covered', cleared_7d: true, notes: 'Flight 2 check: 200L drum remains covered with tight mesh lid; dry.' },
+        { pin_id: 'KLT-002', zone_id: 'A-03', flight_tag: 'Recurring', lat: 13.71006, lng: 100.59575, habitat_type: 'Blocked_Gutter', access_tier: 'Elevated_Roof', confidence: 'High', water_present: 'Yes', larvae_confirmed: 'Yes', action_taken: 'Escalated_to_Khet', cleared_7d: false, notes: 'Recurring hotspot: leaves re-accumulated after monsoon shower; Khet crew scheduled.' },
+        { pin_id: 'KLT-003', zone_id: 'B-04', flight_tag: 'Resolved (F1)', lat: 13.70976, lng: 100.59620, habitat_type: 'Tire', access_tier: 'Ground_Accessible', confidence: 'High', water_present: 'No', larvae_confirmed: 'No', action_taken: 'Emptied', cleared_7d: true, notes: 'Flight 2 check: discarded motorbike tires removed from repair stall.' },
+        { pin_id: 'KLT-004', zone_id: 'B-01', flight_tag: 'Resolved (F1)', lat: 13.70986, lng: 100.59496, habitat_type: 'Sagging_Tarp', access_tier: 'Elevated_Roof', confidence: 'High', water_present: 'No', larvae_confirmed: 'No', action_taken: 'Emptied', cleared_7d: true, notes: 'Flight 2 check: roof tarp re-tensioned by homeowner; no pooling visible.' },
+        { pin_id: 'KLT-005', zone_id: 'C-02', flight_tag: 'Resolved (F1)', lat: 13.70928, lng: 100.59534, habitat_type: 'Flooded_Vacant_Lot', access_tier: 'Ground_Accessible', confidence: 'High', water_present: 'Yes', larvae_confirmed: 'No', action_taken: 'Bti_Applied', cleared_7d: true, notes: 'Flight 2 check: residual water present after rain, dipper check negative post-Bti.' },
+        { pin_id: 'KLT-008', zone_id: 'B-02', flight_tag: 'Resolved (F1)', lat: 13.70976, lng: 100.59528, habitat_type: 'Uncovered_Drum_Bucket', access_tier: 'Ground_Accessible', confidence: 'High', water_present: 'Yes', larvae_confirmed: 'No', action_taken: 'Covered', cleared_7d: true, notes: 'Flight 2 check: household storage jar stays sealed with mesh cover.' },
+        { pin_id: 'KLT-101', zone_id: 'A-04', flight_tag: 'New (Flight 2)', lat: 13.71005, lng: 100.59624, habitat_type: 'Sagging_Tarp', access_tier: 'Elevated_Roof', confidence: 'High', water_present: 'Yes', larvae_confirmed: 'No', action_taken: 'Pending', cleared_7d: false, notes: 'New Flight 2 detection: fresh canvas awning pooled rainwater after last week storm.' },
+        { pin_id: 'KLT-102', zone_id: 'C-01', flight_tag: 'New (Flight 2)', lat: 13.70934, lng: 100.59492, habitat_type: 'Uncovered_Drum_Bucket', access_tier: 'Ground_Accessible', confidence: 'High', water_present: 'Yes', larvae_confirmed: 'Yes', action_taken: 'Emptied', cleared_7d: true, notes: 'New Flight 2 detection: open paint buckets left behind shophouse; emptied same day.' },
+        { pin_id: 'KLT-103', zone_id: 'B-03', flight_tag: 'New (Flight 2)', lat: 13.70960, lng: 100.59562, habitat_type: 'Tire', access_tier: 'Ground_Accessible', confidence: 'Medium', water_present: 'Pending', larvae_confirmed: 'Pending', action_taken: 'Pending', cleared_7d: false, notes: 'New Flight 2 detection: two tires stacked along courtyard wall; queued for OrSorMor check.' }
+      ];
     }
 
     function createBaselineBottlenecks() {
@@ -441,8 +475,8 @@
           bottleneck_id: 'CNL-02',
           area_m2: 16.2,
           severity: 'Medium',
-          cleared: true,
-          notes: 'South-channel plastic accumulation (D-03) cleared by youth team + logged at community waste bank (42 kg).',
+          cleared: false,
+          notes: 'South-channel plastic accumulation (D-03) queued for youth cleanup + community waste bank logging.',
           coords: [
             [13.70906, 100.59566],
             [13.70910, 100.59586],
@@ -467,25 +501,56 @@
     }
 
     function createPost30Bottlenecks() {
-      return createBaselineBottlenecks().map(b => ({
+      const base = createBaselineBottlenecks().map(b => ({
         ...b,
-        cleared: b.bottleneck_id !== 'CNL-03'
+        cleared: b.bottleneck_id !== 'CNL-03',
+        notes: b.bottleneck_id === 'CNL-01'
+          ? 'Cleared by youth & Khet team (68 kg sorted to waste bank); channel open on Flight 2.'
+          : b.bottleneck_id === 'CNL-02'
+            ? 'Cleared by youth team (42 kg logged at community waste bank).'
+            : b.notes
       }));
+      base.push({
+        bottleneck_id: 'CNL-04',
+        area_m2: 6.5,
+        severity: 'Medium',
+        cleared: false,
+        notes: 'New Flight 2 drift mat caught at western canal bend (D-02) after heavy rainfall.',
+        coords: [
+          [13.70906, 100.59522],
+          [13.70910, 100.59540],
+          [13.70898, 100.59542],
+          [13.70894, 100.59524]
+        ]
+      });
+      return base;
     }
 
-    // --- App State ---
+    // --- Persistent Per-Scenario State (edits survive switching between Flight 1 & Flight 2) ---
     const state = {
       mode: 'baseline',
-      containers: createBaselineContainers(),
-      bottlenecks: createBaselineBottlenecks(),
-      selectedType: null, // 'container' | 'bottleneck' | null
+      scenarios: {
+        baseline: {
+          containers: createBaselineContainers(),
+          bottlenecks: createBaselineBottlenecks()
+        },
+        post30: {
+          containers: createPost30Containers(),
+          bottlenecks: createPost30Bottlenecks()
+        }
+      },
+      selectedType: null,
       selectedId: null,
       customOverlayLayer: null,
       overlayOpacity: 0.85,
       dropPinMode: false,
       mobileFilter: 'all',
-      mobileSelectedId: null
+      mobileSelectedId: null,
+      mobileBilingual: true
     };
+
+    function currentContainers() { return state.scenarios[state.mode].containers; }
+    function currentBottlenecks() { return state.scenarios[state.mode].bottlenecks; }
 
     // --- Initialize Leaflet Map (ArcGIS World Imagery — Canvas-Safe) ---
     const map = L.map('map', {
@@ -506,7 +571,7 @@
     const layerGrid = L.layerGroup().addTo(map);
     const layerBoundary = L.layerGroup().addTo(map);
 
-    // Draw PDPA Pilot Boundary & 20m Reference Grid
+    // Draw PDPA Pilot Boundary & 20m Reference Grid (zone labels anchored cleanly in top-left corners)
     function buildStaticLayers() {
       layerBoundary.clearLayers();
       L.rectangle(PILOT_BOUNDS, {
@@ -533,17 +598,19 @@
           const label = `${rows[r]}-${cols[c]}`;
 
           L.rectangle([[cellSouth, cellWest], [cellNorth, cellEast]], {
-            color: 'rgba(255,255,255,0.35)',
+            color: 'rgba(255,255,255,0.32)',
             weight: 1,
             fillOpacity: 0
           }).addTo(layerGrid);
 
-          L.marker([cellNorth - latStep * 0.18, cellWest + lngStep * 0.14], {
+          L.marker([cellNorth - latStep * 0.06, cellWest + lngStep * 0.05], {
             interactive: false,
+            zIndexOffset: 500,
             icon: L.divIcon({
-              className: 'zone-label',
-              html: label,
-              iconSize: [36, 14]
+              className: '',
+              html: `<span class="zone-label">${label}</span>`,
+              iconSize: [34, 16],
+              iconAnchor: [0, 0]
             })
           }).addTo(layerGrid);
         }
@@ -552,28 +619,31 @@
 
     // --- Render Map Markers & Polygons ---
     function renderMapLayers() {
+      const containers = currentContainers();
+      const bottlenecks = currentBottlenecks();
+
       layerContainers.clearLayers();
-      state.containers.forEach(item => {
+      containers.forEach(item => {
         const isSelected = state.selectedType === 'container' && state.selectedId === item.pin_id;
         const baseBg = item.cleared_7d
-          ? '#64748b'
+          ? '#475569'
           : (item.access_tier === 'Ground_Accessible' ? '#10b981' : '#f59e0b');
-        const borderColor = isSelected
-          ? '#38bdf8'
-          : (item.cleared_7d ? '#34d399' : '#ffffff');
-        const borderWidth = isSelected ? '3px' : '2px';
-        const num = item.pin_id.split('-')[1];
+        const borderStyle = isSelected
+          ? '3px solid #38bdf8'
+          : (item.cleared_7d ? '2px dashed #e2e8f0' : '2px solid #ffffff');
+        const num = item.pin_id.split('-')[1] || item.pin_id;
 
         const marker = L.marker([item.lat, item.lng], {
           icon: L.divIcon({
             className: '',
-            html: `<div class="custom-pin" style="width:26px;height:26px;background:${baseBg};border:${borderWidth} solid ${borderColor};">${item.cleared_7d ? '✓' : num}</div>`,
+            html: `<div class="custom-pin" style="width:26px;height:26px;background:${baseBg};border:${borderStyle};">${item.cleared_7d ? '✓' : num}</div>`,
             iconSize: [26, 26],
             iconAnchor: [13, 13]
           })
         });
 
-        marker.bindTooltip(`${item.pin_id} (${item.zone_id}) • ${item.habitat_type.replace(/_/g, ' ')}`, { direction: 'top', offset: [0, -12] });
+        const tagText = item.flight_tag ? ` • ${item.flight_tag}` : '';
+        marker.bindTooltip(`${item.pin_id} (${item.zone_id})${tagText} • ${item.habitat_type.replace(/_/g, ' ')}`, { direction: 'top', offset: [0, -12] });
         marker.on('click', () => {
           state.selectedType = 'container';
           state.selectedId = item.pin_id;
@@ -583,14 +653,14 @@
       });
 
       layerBottlenecks.clearLayers();
-      state.bottlenecks.forEach(b => {
+      bottlenecks.forEach(b => {
         const isSelected = state.selectedType === 'bottleneck' && state.selectedId === b.bottleneck_id;
         const color = b.cleared ? '#34d399' : (b.severity === 'High' ? '#f43f5e' : '#38bdf8');
         const poly = L.polygon(b.coords, {
           color: isSelected ? '#ffffff' : color,
           weight: isSelected ? 3 : 2,
           fillColor: color,
-          fillOpacity: b.cleared ? 0.2 : 0.42
+          fillOpacity: b.cleared ? 0.22 : 0.44
         });
         poly.bindTooltip(`${b.bottleneck_id} • ${b.area_m2} m² (${b.cleared ? 'Cleared' : b.severity + ' Severity'})`, { sticky: true });
         poly.on('click', () => {
@@ -600,44 +670,60 @@
         });
         poly.addTo(layerBottlenecks);
       });
+
+      const layerACount = document.getElementById('layer-a-count');
+      const layerBCount = document.getElementById('layer-b-count');
+      if (layerACount) layerACount.textContent = `Points (${containers.length})`;
+      if (layerBCount) layerBCount.textContent = `Polygons (${bottlenecks.length})`;
+
+      const flightBadge = document.getElementById('map-flight-badge');
+      if (flightBadge) {
+        flightBadge.textContent = state.mode === 'baseline'
+          ? 'Flight 1 Baseline (Day 0) • ~1.5 cm/px M4TD Spec • WebODM + QGIS (EPSG:32647)'
+          : 'Flight 2 Re-Survey (Day 30) • Resolved, Recurring & New Detections';
+      }
     }
 
-    // --- Live KPI Calculations (Zero-Denominator Guarded) ---
+    // --- Simulated KPI Calculations (Zero-Denominator Guarded) ---
     function renderKPIs() {
-      const checked = state.containers.filter(c => c.water_present !== 'Pending');
+      const containers = currentContainers();
+      const bottlenecks = currentBottlenecks();
+
+      const checked = containers.filter(c => c.water_present !== 'Pending');
       const waterYes = checked.filter(c => c.water_present === 'Yes');
       const larvaeYes = waterYes.filter(c => c.larvae_confirmed === 'Yes');
-      const cleared7d = state.containers.filter(c => c.cleared_7d);
+      const cleared7d = containers.filter(c => c.cleared_7d);
 
       const precision = checked.length > 0 ? Math.round((waterYes.length / checked.length) * 100) : 0;
-      const clearance = state.containers.length > 0 ? Math.round((cleared7d.length / state.containers.length) * 100) : 0;
-      const ci = waterYes.length > 0 ? Math.round((larvaeYes.length / waterYes.length) * 100) : 0;
-      const bi = Math.round((larvaeYes.length / 25) * 100);
+      const clearance = containers.length > 0 ? Math.round((cleared7d.length / containers.length) * 100) : 0;
+      const larvaeRate = waterYes.length > 0 ? Math.round((larvaeYes.length / waterYes.length) * 100) : 0;
 
-      const totalCanal = state.bottlenecks.reduce((acc, b) => acc + b.area_m2, 0);
-      const clearedCanal = state.bottlenecks.filter(b => b.cleared).reduce((acc, b) => acc + b.area_m2, 0);
+      const totalCanal = bottlenecks.reduce((acc, b) => acc + b.area_m2, 0);
+      const clearedCanal = bottlenecks.filter(b => b.cleared).reduce((acc, b) => acc + b.area_m2, 0);
 
       document.getElementById('kpi-precision').textContent = checked.length > 0 ? `${precision}%` : 'N/A';
       document.getElementById('kpi-precision-sub').textContent = `${waterYes.length}/${checked.length} checked hold water`;
 
       document.getElementById('kpi-clearance').textContent = `${clearance}%`;
-      document.getElementById('kpi-clearance-sub').textContent = `${cleared7d.length}/${state.containers.length} pins cleared`;
+      document.getElementById('kpi-clearance-sub').textContent = `${cleared7d.length}/${containers.length} pins cleared`;
 
-      document.getElementById('kpi-ci').textContent = waterYes.length > 0 ? `${ci}%` : '0%';
-      document.getElementById('kpi-bi').textContent = `Breteau Index: ${bi} / 100 houses`;
+      document.getElementById('kpi-ci').textContent = waterYes.length > 0 ? `${larvaeRate}%` : '0%';
+      document.getElementById('kpi-bi').textContent = `${larvaeYes.length}/${waterYes.length} wet flagged pins positive`;
 
       document.getElementById('kpi-canal').textContent = `${clearedCanal.toFixed(1)} m²`;
-      document.getElementById('kpi-canal-sub').textContent = `of ${totalCanal.toFixed(1)} m² mapped`;
+      document.getElementById('kpi-canal-sub').textContent = `cleared of ${totalCanal.toFixed(1)} m² mapped`;
     }
 
     // --- Inspector / List Renderer ---
     function renderInspector() {
+      const containers = currentContainers();
+      const bottlenecks = currentBottlenecks();
       const titleEl = document.getElementById('inspector-title');
       const backBtn = document.getElementById('btn-show-list');
       const bodyEl = document.getElementById('inspector-body');
 
       if (state.selectedType === 'container') {
-        const item = state.containers.find(c => c.pin_id === state.selectedId);
+        const item = containers.find(c => c.pin_id === state.selectedId);
         if (!item) { state.selectedType = null; return renderInspector(); }
 
         titleEl.textContent = `Pin ${item.pin_id} • Zone ${item.zone_id}`;
@@ -647,11 +733,15 @@
           ? '<span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-semibold">Ground Accessible</span>'
           : '<span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 font-semibold">Elevated Roof (No Climbing)</span>';
 
+        const flightPill = item.flight_tag
+          ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold ${item.flight_tag.startsWith('New') ? 'bg-sky-500/20 text-sky-300' : item.flight_tag === 'Recurring' ? 'bg-rose-500/20 text-rose-300' : 'bg-slate-800 text-slate-300'}">${item.flight_tag}</span>`
+          : '';
+
         bodyEl.innerHTML = `
           <div class="p-3 rounded-lg bg-slate-950 border border-slate-800 space-y-2">
             <div class="flex items-center justify-between gap-2 flex-wrap">
               <span class="font-bold text-white text-sm">${item.habitat_type.replace(/_/g, ' ')}</span>
-              ${accessBadge}
+              <div class="flex items-center gap-1.5 flex-wrap">${flightPill}${accessBadge}</div>
             </div>
             <div class="grid grid-cols-2 gap-2 text-[11px] text-slate-400">
               <div>Confidence: <strong class="text-slate-200">${item.confidence}</strong></div>
@@ -661,7 +751,7 @@
           </div>
 
           <div class="p-3 rounded-lg bg-slate-950 border border-emerald-500/30 space-y-3">
-            <div class="font-bold text-emerald-400 uppercase tracking-wider text-[11px]">4-Field Ground-Truthing Log</div>
+            <div class="font-bold text-emerald-400 uppercase tracking-wider text-[11px]">4-Field Ground-Truthing Log (Simulated)</div>
 
             <div>
               <label class="block text-[11px] text-slate-400 mb-1" for="field-water">1. Water Present (On-Foot Check)?</label>
@@ -694,7 +784,7 @@
 
             <label class="flex items-center gap-2 pt-1 cursor-pointer">
               <input id="field-cleared" type="checkbox" ${item.cleared_7d ? 'checked' : ''} class="rounded border-slate-600 bg-slate-800 text-emerald-500" />
-              <span class="text-xs text-slate-200 font-medium">4. Verified &amp; Cleared within 7 Days</span>
+              <span class="text-xs text-slate-200 font-medium">4. Logged as Cleared within 7 Days</span>
             </label>
           </div>
         `;
@@ -721,7 +811,7 @@
       }
 
       if (state.selectedType === 'bottleneck') {
-        const b = state.bottlenecks.find(x => x.bottleneck_id === state.selectedId);
+        const b = bottlenecks.find(x => x.bottleneck_id === state.selectedId);
         if (!b) { state.selectedType = null; return renderInspector(); }
 
         titleEl.textContent = `Canal Bottleneck ${b.bottleneck_id}`;
@@ -751,35 +841,43 @@
       }
 
       // Default: Clickable Hotspot Queue
-      titleEl.textContent = `Hotspot Queue (${state.containers.length + state.bottlenecks.length})`;
+      titleEl.textContent = `Hotspot Queue (${containers.length + bottlenecks.length})`;
       backBtn.classList.add('hidden');
 
       let html = '<div class="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Layer A: Suspect Containers</div>';
-      state.containers.forEach(c => {
-        const dot = c.cleared_7d ? 'bg-emerald-400' : (c.access_tier === 'Ground_Accessible' ? 'bg-emerald-500' : 'bg-amber-500');
+      containers.forEach(c => {
+        const dot = c.cleared_7d ? 'bg-slate-400 border border-dashed border-white' : (c.access_tier === 'Ground_Accessible' ? 'bg-emerald-500' : 'bg-amber-500');
+        const flightBadge = c.flight_tag && c.flight_tag !== 'Baseline'
+          ? `<span class="text-[9px] px-1 py-0.5 rounded ${c.flight_tag.startsWith('New') ? 'bg-sky-500/20 text-sky-300' : c.flight_tag === 'Recurring' ? 'bg-rose-500/20 text-rose-300' : 'bg-slate-800 text-slate-400'}">${c.flight_tag}</span>`
+          : '';
         html += `
           <button type="button" data-select-type="container" data-select-id="${c.pin_id}" class="w-full text-left p-2 rounded-lg bg-slate-950/70 hover:bg-slate-800 border border-slate-800 flex items-center justify-between gap-2 transition">
             <div class="min-w-0">
-              <div class="flex items-center gap-1.5">
-                <span class="w-2 h-2 rounded-full ${dot} shrink-0"></span>
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="w-2.5 h-2.5 rounded-full ${dot} shrink-0"></span>
                 <span class="font-semibold text-slate-200">${c.pin_id}</span>
                 <span class="text-slate-500 text-[10px]">${c.zone_id}</span>
+                ${flightBadge}
               </div>
               <div class="text-[11px] text-slate-400 truncate">${c.habitat_type.replace(/_/g, ' ')}</div>
             </div>
-            <span class="text-[10px] px-1.5 py-0.5 rounded shrink-0 ${c.cleared_7d ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-800 text-slate-400'}">
-              ${c.cleared_7d ? 'Cleared' : c.water_present === 'Pending' ? 'Unchecked' : 'Active'}
+            <span class="text-[10px] px-1.5 py-0.5 rounded shrink-0 ${c.cleared_7d ? 'bg-slate-700 text-slate-200' : 'bg-slate-800 text-amber-300'}">
+              ${c.cleared_7d ? '✓ Cleared' : c.water_present === 'Pending' ? 'Unchecked' : 'Active'}
             </span>
           </button>
         `;
       });
 
       html += '<div class="text-[10px] font-bold uppercase tracking-wider text-slate-500 mt-3 mb-1">Layer B: Canal Plastic Dams</div>';
-      state.bottlenecks.forEach(b => {
+      bottlenecks.forEach(b => {
+        const sevDot = b.cleared ? 'bg-emerald-400' : (b.severity === 'High' ? 'bg-rose-500' : 'bg-sky-400');
         html += `
           <button type="button" data-select-type="bottleneck" data-select-id="${b.bottleneck_id}" class="w-full text-left p-2 rounded-lg bg-slate-950/70 hover:bg-slate-800 border border-slate-800 flex items-center justify-between gap-2 transition">
             <div>
-              <div class="font-semibold text-sky-300">${b.bottleneck_id} • ${b.area_m2} m²</div>
+              <div class="flex items-center gap-1.5">
+                <span class="w-2.5 h-2.5 rounded-sm ${sevDot} shrink-0"></span>
+                <span class="font-semibold text-sky-300">${b.bottleneck_id} • ${b.area_m2} m²</span>
+              </div>
               <div class="text-[11px] text-slate-400">${b.severity} Severity</div>
             </div>
             <span class="text-[10px] px-1.5 py-0.5 rounded ${b.cleared ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'}">
@@ -795,10 +893,10 @@
           state.selectedType = btn.dataset.selectType;
           state.selectedId = btn.dataset.selectId;
           if (state.selectedType === 'container') {
-            const c = state.containers.find(x => x.pin_id === state.selectedId);
+            const c = containers.find(x => x.pin_id === state.selectedId);
             if (c) map.panTo([c.lat, c.lng]);
           } else {
-            const b = state.bottlenecks.find(x => x.bottleneck_id === state.selectedId);
+            const b = bottlenecks.find(x => x.bottleneck_id === state.selectedId);
             if (b) map.panTo(b.coords[0]);
           }
           renderAll();
@@ -807,14 +905,21 @@
     }
 
     function renderMobileUI() {
+      const containers = currentContainers();
       const modalEl = document.getElementById('modal-mobile');
       const bodyEl = document.getElementById('mobile-body');
       const progEl = document.getElementById('mobile-progress');
       const backBtn = document.getElementById('btn-mobile-back-list');
+      const langBtn = document.getElementById('btn-mob-lang');
+      const subEl = document.getElementById('mob-subtitle');
       if (!bodyEl || !progEl) return;
 
-      const clearedCount = state.containers.filter(c => c.cleared_7d).length;
-      progEl.textContent = `${clearedCount}/${state.containers.length} Cleared`;
+      const bi = state.mobileBilingual;
+      if (langBtn) langBtn.textContent = bi ? 'EN + ไทย' : 'EN Only';
+      if (subEl) subEl.textContent = bi ? 'อสม. / OrSorMor Volunteer Pin Package' : 'Mobile GPS Pin Package • OrSorMor / Volunteer';
+
+      const clearedCount = containers.filter(c => c.cleared_7d).length;
+      progEl.textContent = bi ? `${clearedCount}/${containers.length} กำจัดแล้ว • Cleared` : `${clearedCount}/${containers.length} Cleared`;
 
       ['all', 'ground', 'pending'].forEach(f => {
         const btn = document.getElementById(`mob-filter-${f}`);
@@ -826,7 +931,7 @@
       });
 
       if (state.mobileSelectedId) {
-        const item = state.containers.find(c => c.pin_id === state.mobileSelectedId);
+        const item = containers.find(c => c.pin_id === state.mobileSelectedId);
         if (!item) { state.mobileSelectedId = null; return renderMobileUI(); }
         backBtn.classList.remove('hidden');
 
@@ -835,36 +940,36 @@
           <div class="p-3 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
             <div class="flex items-center justify-between">
               <span class="font-bold text-white text-sm">${item.pin_id} • Zone ${item.zone_id}</span>
-              <span class="text-[10px] px-2 py-0.5 rounded-full font-semibold ${item.cleared_7d ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'}">${item.cleared_7d ? 'Cleared ✓' : 'Needs Action'}</span>
+              <span class="text-[10px] px-2 py-0.5 rounded-full font-semibold ${item.cleared_7d ? 'bg-slate-700 text-slate-200' : 'bg-amber-500/20 text-amber-300'}">${item.cleared_7d ? (bi ? '✓ กำจัดแล้ว / Cleared' : 'Cleared ✓') : (bi ? 'รอตรวจสอบ / Needs Action' : 'Needs Action')}</span>
             </div>
             <div class="text-xs font-semibold text-sky-300">${item.habitat_type.replace(/_/g, ' ')}</div>
             <div class="text-[11px] text-slate-400">GPS: ${item.lat.toFixed(5)}, ${item.lng.toFixed(5)} • Confidence: ${item.confidence}</div>
-            ${isRoof ? '<div class="p-2 rounded-lg bg-amber-500/15 border border-amber-500/40 text-[11px] text-amber-200 font-medium">Safety Rule: Elevated Roof — DO NOT CLIMB. Show photo to household or escalate to Khet.</div>' : ''}
+            ${isRoof ? `<div class="p-2 rounded-lg bg-amber-500/15 border border-amber-500/40 text-[11px] text-amber-200 font-medium">${bi ? 'คำเตือนความปลอดภัย: บนหลังคา — ห้ามปีน (DO NOT CLIMB) แจ้งเจ้าของบ้านหรือส่งต่อสำนักงานเขต' : 'Safety Rule: Elevated Roof — DO NOT CLIMB. Show photo to household or escalate to Khet.'}</div>` : ''}
             <p class="text-[11px] text-slate-300 leading-relaxed">${item.notes}</p>
             <button id="mob-btn-locate" type="button" class="w-full py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 text-[11px] font-semibold border border-slate-700">
-              Locate Pin on Main Map
+              ${bi ? 'ดูตำแหน่งบนแผนที่ / Locate Pin on Main Map' : 'Locate Pin on Main Map'}
             </button>
           </div>
 
           <div class="p-3 rounded-xl bg-slate-900 border border-emerald-500/30 space-y-2.5">
-            <div class="text-[10px] font-bold uppercase tracking-wider text-emerald-400">Field Dipper Check (Live Sync)</div>
+            <div class="text-[10px] font-bold uppercase tracking-wider text-emerald-400">${bi ? 'แบบบันทึกสำรวจลูกน้ำ / Dipper Check (Simulated)' : 'Field Dipper Check (Simulated)'}</div>
             <div class="grid grid-cols-2 gap-2">
-              <button id="mob-water-yes" type="button" class="py-2 rounded-lg text-[11px] font-semibold border ${item.water_present === 'Yes' ? 'bg-sky-600 border-sky-400 text-white' : 'bg-slate-950 border-slate-700 text-slate-300'}">Water: Yes</button>
-              <button id="mob-water-no" type="button" class="py-2 rounded-lg text-[11px] font-semibold border ${item.water_present === 'No' ? 'bg-slate-700 border-slate-400 text-white' : 'bg-slate-950 border-slate-700 text-slate-300'}">Water: No (Dry)</button>
+              <button id="mob-water-yes" type="button" class="py-2 rounded-lg text-[11px] font-semibold border ${item.water_present === 'Yes' ? 'bg-sky-600 border-sky-400 text-white' : 'bg-slate-950 border-slate-700 text-slate-300'}">${bi ? 'มีน้ำขัง / Water: Yes' : 'Water: Yes'}</button>
+              <button id="mob-water-no" type="button" class="py-2 rounded-lg text-[11px] font-semibold border ${item.water_present === 'No' ? 'bg-slate-700 border-slate-400 text-white' : 'bg-slate-950 border-slate-700 text-slate-300'}">${bi ? 'แห้ง / Water: No' : 'Water: No (Dry)'}</button>
             </div>
             <div class="grid grid-cols-2 gap-2">
-              <button id="mob-larvae-yes" type="button" class="py-2 rounded-lg text-[11px] font-semibold border ${item.larvae_confirmed === 'Yes' ? 'bg-rose-600 border-rose-400 text-white' : 'bg-slate-950 border-slate-700 text-slate-300'}">Larvae: Positive</button>
-              <button id="mob-larvae-no" type="button" class="py-2 rounded-lg text-[11px] font-semibold border ${item.larvae_confirmed === 'No' ? 'bg-emerald-700 border-emerald-400 text-white' : 'bg-slate-950 border-slate-700 text-slate-300'}">Larvae: Negative</button>
+              <button id="mob-larvae-yes" type="button" class="py-2 rounded-lg text-[11px] font-semibold border ${item.larvae_confirmed === 'Yes' ? 'bg-rose-600 border-rose-400 text-white' : 'bg-slate-950 border-slate-700 text-slate-300'}">${bi ? 'พบลูกน้ำ / Positive' : 'Larvae: Positive'}</button>
+              <button id="mob-larvae-no" type="button" class="py-2 rounded-lg text-[11px] font-semibold border ${item.larvae_confirmed === 'No' ? 'bg-emerald-700 border-emerald-400 text-white' : 'bg-slate-950 border-slate-700 text-slate-300'}">${bi ? 'ไม่พบ / Negative' : 'Larvae: Negative'}</button>
             </div>
             <select id="mob-action-select" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-slate-100">
-              <option value="Pending" ${item.action_taken === 'Pending' ? 'selected' : ''}>Action: Pending</option>
-              <option value="Emptied" ${item.action_taken === 'Emptied' ? 'selected' : ''}>Action: Emptied / Inverted</option>
-              <option value="Covered" ${item.action_taken === 'Covered' ? 'selected' : ''}>Action: Covered with Mesh</option>
-              <option value="Bti_Applied" ${item.action_taken === 'Bti_Applied' ? 'selected' : ''}>Action: Bti Larvicide Applied</option>
-              <option value="Escalated_to_Khet" ${item.action_taken === 'Escalated_to_Khet' ? 'selected' : ''}>Action: Escalated to Khet</option>
+              <option value="Pending" ${item.action_taken === 'Pending' ? 'selected' : ''}>Action: Pending / รอดำเนินการ</option>
+              <option value="Emptied" ${item.action_taken === 'Emptied' ? 'selected' : ''}>Action: Emptied / เทน้ำคว่ำภาชนะ</option>
+              <option value="Covered" ${item.action_taken === 'Covered' ? 'selected' : ''}>Action: Covered / ปิดฝาตาข่าย</option>
+              <option value="Bti_Applied" ${item.action_taken === 'Bti_Applied' ? 'selected' : ''}>Action: Bti Applied / ใส่ทรายหรือ Bti</option>
+              <option value="Escalated_to_Khet" ${item.action_taken === 'Escalated_to_Khet' ? 'selected' : ''}>Action: Escalated to Khet / แจ้งสำนักงานเขต</option>
             </select>
             <button id="mob-toggle-cleared" type="button" class="w-full py-2.5 rounded-xl text-xs font-bold transition ${item.cleared_7d ? 'bg-emerald-600 text-white' : 'bg-slate-800 hover:bg-emerald-600 text-emerald-300 hover:text-white border border-emerald-500/40'}">
-              ${item.cleared_7d ? '✓ Verified & Cleared (Tap to Undo)' : 'Mark Pin Verified & Cleared ✓'}
+              ${item.cleared_7d ? (bi ? '✓ บันทึกกำจัดแล้ว (แตะเพื่อยกเลิก) / Cleared' : '✓ Logged as Cleared (Tap to Undo)') : (bi ? 'บันทึกว่ากำจัดแล้ว / Mark Pin Cleared ✓' : 'Mark Pin Cleared ✓')}
             </button>
           </div>
         `;
@@ -885,13 +990,13 @@
           item.cleared_7d = !item.cleared_7d;
           if (item.cleared_7d && item.action_taken === 'Pending') item.action_taken = isRoof ? 'Escalated_to_Khet' : 'Emptied';
           renderAll();
-          showToast(`${item.pin_id} updated from Mobile Field UI`);
+          showToast(`${item.pin_id} updated in simulated log`);
         });
         return;
       }
 
       backBtn.classList.add('hidden');
-      const filtered = state.containers.filter(c => {
+      const filtered = containers.filter(c => {
         if (state.mobileFilter === 'ground') return c.access_tier === 'Ground_Accessible';
         if (state.mobileFilter === 'pending') return !c.cleared_7d;
         return true;
@@ -904,20 +1009,20 @@
 
       bodyEl.innerHTML = filtered.map(c => {
         const badge = c.access_tier === 'Ground_Accessible'
-          ? '<span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300">Ground</span>'
-          : '<span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300">Roof • No Climb</span>';
+          ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300">${bi ? 'พื้นดิน • Ground' : 'Ground'}</span>`
+          : `<span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300">${bi ? 'หลังคา • ห้ามปีน' : 'Roof • No Climb'}</span>`;
         return `
           <button type="button" data-mob-pin="${c.pin_id}" class="w-full text-left p-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 flex items-center justify-between gap-2 transition">
             <div class="min-w-0">
-              <div class="flex items-center gap-1.5 mb-0.5">
+              <div class="flex items-center gap-1.5 mb-0.5 flex-wrap">
                 <span class="font-bold text-white">${c.pin_id}</span>
                 <span class="text-[10px] text-slate-400">Zone ${c.zone_id}</span>
                 ${badge}
               </div>
               <div class="text-[11px] text-slate-300 truncate">${c.habitat_type.replace(/_/g, ' ')}</div>
             </div>
-            <span class="text-[10px] font-bold px-2 py-1 rounded-lg shrink-0 ${c.cleared_7d ? 'bg-emerald-600/30 text-emerald-300' : 'bg-slate-800 text-slate-300'}">
-              ${c.cleared_7d ? '✓ Done' : 'Inspect ›'}
+            <span class="text-[10px] font-bold px-2 py-1 rounded-lg shrink-0 ${c.cleared_7d ? 'bg-slate-700 text-slate-200' : 'bg-slate-800 text-emerald-300'}">
+              ${c.cleared_7d ? '✓ Done' : (bi ? 'ตรวจ ›' : 'Inspect ›')}
             </span>
           </button>
         `;
@@ -938,6 +1043,67 @@
       renderMobileUI();
     }
 
+    // --- Built-in 2 cm/px Resolution Stand-In Overlay (zero external 1.5 GB download) ---
+    function generateResolutionStandInDataURL() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 720;
+      canvas.height = 560;
+      const ctx = canvas.getContext('2d');
+
+      // Base concrete & alleyway ground
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(0, 0, 720, 560);
+
+      // Canal water band at bottom (matches D-01..D-04 south channel)
+      ctx.fillStyle = '#1e3a4c';
+      ctx.fillRect(0, 415, 720, 145);
+      ctx.strokeStyle = '#475569';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(0, 415);
+      ctx.lineTo(720, 415);
+      ctx.stroke();
+
+      // Corrugated roof blocks (north/middle)
+      const roofs = [
+        [24, 24, 150, 110, '#64748b'], [190, 20, 145, 115, '#7c6f64'],
+        [355, 28, 165, 105, '#526071'], [538, 22, 155, 112, '#6b7280'],
+        [30, 155, 130, 105, '#57534e'], [178, 152, 160, 118, '#94a3b8'],
+        [360, 160, 145, 102, '#64748b'], [525, 150, 165, 115, '#475569'],
+        [40, 285, 155, 105, '#78716c'], [215, 290, 165, 100, '#64748b'],
+        [400, 282, 150, 108, '#52525b'], [568, 286, 125, 100, '#71717a']
+      ];
+      roofs.forEach(([x, y, w, h, col]) => {
+        ctx.fillStyle = col;
+        ctx.fillRect(x, y, w, h);
+        ctx.strokeStyle = 'rgba(15,23,42,0.45)';
+        ctx.lineWidth = 1.5;
+        for (let gx = x + 6; gx < x + w; gx += 8) {
+          ctx.beginPath();
+          ctx.moveTo(gx, y);
+          ctx.lineTo(gx, y + h);
+          ctx.stroke();
+        }
+      });
+
+      // Simulated ~2 cm/px water-holding containers (blue drums, tarp, tires)
+      ctx.fillStyle = '#0284c7';
+      ctx.beginPath(); ctx.arc(215, 92, 9, 0, Math.PI * 2); ctx.fill(); // blue drum
+      ctx.fillStyle = '#2563eb';
+      ctx.fillRect(108, 205, 36, 24); // blue roof tarp
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath(); ctx.arc(572, 208, 8, 0, Math.PI * 2); ctx.fill(); // tires
+
+      // Clear watermark label
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
+      ctx.fillRect(14, 514, 410, 32);
+      ctx.fillStyle = '#fde68a';
+      ctx.font = 'bold 13px Inter, sans-serif';
+      ctx.fillText('SIMULATED 2 cm/px RESOLUTION STAND-IN (NOT REAL DRONE TILE)', 24, 535);
+
+      return canvas.toDataURL('image/png');
+    }
+
     // --- Toast Helper ---
     let toastTimer = null;
     function showToast(msg) {
@@ -945,7 +1111,7 @@
       el.textContent = msg;
       el.classList.remove('hidden');
       if (toastTimer) clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => el.classList.add('hidden'), 3000);
+      toastTimer = setTimeout(() => el.classList.add('hidden'), 3200);
     }
 
     // --- Download Helper ---
@@ -961,25 +1127,64 @@
       URL.revokeObjectURL(url);
     }
 
+    // --- CSV Line Parser (handles quoted commas) ---
+    function parseCSVLine(line) {
+      const result = [];
+      let cur = '';
+      let inQuotes = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"') {
+          if (inQuotes && line[i + 1] === '"') { cur += '"'; i++; }
+          else inQuotes = !inQuotes;
+        } else if (ch === ',' && !inQuotes) {
+          result.push(cur.trim());
+          cur = '';
+        } else {
+          cur += ch;
+        }
+      }
+      result.push(cur.trim());
+      return result;
+    }
+
     // --- Event Listeners ---
     document.getElementById('btn-baseline').addEventListener('click', () => {
       state.mode = 'baseline';
-      state.containers = createBaselineContainers();
-      state.bottlenecks = createBaselineBottlenecks();
+      state.selectedType = null;
+      state.selectedId = null;
+      state.mobileSelectedId = null;
       document.getElementById('btn-baseline').className = 'px-3 py-1.5 text-xs font-semibold rounded-md bg-emerald-600 text-white transition';
       document.getElementById('btn-post30').className = 'px-3 py-1.5 text-xs font-semibold rounded-md text-slate-300 hover:text-white transition';
       renderAll();
-      showToast('Switched to Flight 1: Baseline scenario');
+      showToast('Viewing Flight 1: Baseline (edits preserved)');
     });
 
     document.getElementById('btn-post30').addEventListener('click', () => {
       state.mode = 'post30';
-      state.containers = createPost30Containers();
-      state.bottlenecks = createPost30Bottlenecks();
+      state.selectedType = null;
+      state.selectedId = null;
+      state.mobileSelectedId = null;
       document.getElementById('btn-post30').className = 'px-3 py-1.5 text-xs font-semibold rounded-md bg-emerald-600 text-white transition';
       document.getElementById('btn-baseline').className = 'px-3 py-1.5 text-xs font-semibold rounded-md text-slate-300 hover:text-white transition';
       renderAll();
-      showToast('Switched to Day 30: Post-Intervention scenario');
+      showToast('Viewing Flight 2: Day 30 Re-Survey (edits preserved)');
+    });
+
+    document.getElementById('btn-reset-demo').addEventListener('click', () => {
+      state.scenarios.baseline = {
+        containers: createBaselineContainers(),
+        bottlenecks: createBaselineBottlenecks()
+      };
+      state.scenarios.post30 = {
+        containers: createPost30Containers(),
+        bottlenecks: createPost30Bottlenecks()
+      };
+      state.selectedType = null;
+      state.selectedId = null;
+      state.mobileSelectedId = null;
+      renderAll();
+      showToast('Reset both simulated flight scenarios to defaults');
     });
 
     document.getElementById('toggle-containers').addEventListener('change', e => {
@@ -1013,10 +1218,12 @@
 
     map.on('click', e => {
       if (!state.dropPinMode) return;
-      const nextNum = String(state.containers.length + 1).padStart(3, '0');
+      const containers = currentContainers();
+      const nextNum = String(containers.length + 1).padStart(3, '0');
       const newPin = {
         pin_id: `KLT-${nextNum}`,
         zone_id: 'CUSTOM',
+        flight_tag: 'Manual Pin',
         lat: e.latlng.lat,
         lng: e.latlng.lng,
         habitat_type: 'Uncovered_Drum_Bucket',
@@ -1028,7 +1235,7 @@
         cleared_7d: false,
         notes: 'Manually digitized hotspot from imagery.'
       };
-      state.containers.push(newPin);
+      containers.push(newPin);
       state.dropPinMode = false;
       dropBtn.textContent = '+ Drop Pin';
       dropBtn.className = 'px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-medium text-emerald-300 transition';
@@ -1039,7 +1246,7 @@
       showToast(`Added ${newPin.pin_id} — fill out its ground-truthing log on the right`);
     });
 
-    // Import QGIS GeoJSON (EPSG:4326) to load real digitized pins & polygons
+    // Import QGIS GeoJSON (EPSG:4326) to load real digitized pins & polygons into active scenario
     document.getElementById('input-geojson-file').addEventListener('change', e => {
       const file = e.target.files[0];
       if (!file) return;
@@ -1061,6 +1268,7 @@
               importedContainers.push({
                 pin_id: props.pin_id || `QGIS-${String(idx + 1).padStart(3, '0')}`,
                 zone_id: props.zone_id || 'QGIS',
+                flight_tag: props.flight_tag || 'QGIS Import',
                 lat,
                 lng,
                 habitat_type: props.habitat_type || 'Uncovered_Drum_Bucket',
@@ -1084,14 +1292,14 @@
               });
             }
           });
-          if (importedContainers.length) state.containers = importedContainers;
-          if (importedBottlenecks.length) state.bottlenecks = importedBottlenecks;
+          if (importedContainers.length) state.scenarios[state.mode].containers = importedContainers;
+          if (importedBottlenecks.length) state.scenarios[state.mode].bottlenecks = importedBottlenecks;
           state.selectedType = null;
           state.selectedId = null;
           renderAll();
           const allPts = [
-            ...state.containers.map(c => [c.lat, c.lng]),
-            ...state.bottlenecks.flatMap(b => b.coords)
+            ...currentContainers().map(c => [c.lat, c.lng]),
+            ...currentBottlenecks().flatMap(b => b.coords)
           ];
           if (allPts.length) map.fitBounds(allPts, { padding: [30, 30], maxZoom: 19 });
           showToast(`Imported ${importedContainers.length} pins & ${importedBottlenecks.length} canal polygons from ${file.name}`);
@@ -1106,6 +1314,17 @@
       state.selectedType = null;
       state.selectedId = null;
       renderAll();
+    });
+
+    // Built-in 2 cm/px Resolution Stand-In Overlay Button
+    document.getElementById('btn-sample-ortho').addEventListener('click', () => {
+      if (state.customOverlayLayer) map.removeLayer(state.customOverlayLayer);
+      state.customOverlayLayer = L.imageOverlay(generateResolutionStandInDataURL(), PILOT_BOUNDS, {
+        opacity: state.overlayOpacity
+      }).addTo(map);
+      document.getElementById('overlay-status').textContent = 'Loaded built-in 2 cm/px resolution stand-in (simulated)';
+      map.fitBounds(PILOT_BOUNDS);
+      showToast('Loaded simulated 2 cm/px resolution stand-in');
     });
 
     // Local PNG/JPG Orthophoto Loader
@@ -1162,12 +1381,13 @@
     // GeoJSON & CSV Exports
     document.getElementById('btn-export-geojson').addEventListener('click', () => {
       const features = [
-        ...state.containers.map(c => ({
+        ...currentContainers().map(c => ({
           type: 'Feature',
           properties: {
             layer: 'suspect_containers',
             pin_id: c.pin_id,
             zone_id: c.zone_id,
+            flight_tag: c.flight_tag || '',
             habitat_type: c.habitat_type,
             access_tier: c.access_tier,
             confidence: c.confidence,
@@ -1179,7 +1399,7 @@
           },
           geometry: { type: 'Point', coordinates: [c.lng, c.lat] }
         })),
-        ...state.bottlenecks.map(b => ({
+        ...currentBottlenecks().map(b => ({
           type: 'Feature',
           properties: {
             layer: 'canal_bottlenecks',
@@ -1202,10 +1422,10 @@
 
     document.getElementById('btn-export-csv').addEventListener('click', () => {
       const header = 'pin_id,zone_id,habitat_type,access_tier,confidence,water_present,larvae_confirmed,action_taken,cleared_7d,notes';
-      const rows = state.containers.map(c => [
+      const rows = currentContainers().map(c => [
         c.pin_id, c.zone_id, c.habitat_type, c.access_tier, c.confidence,
         c.water_present, c.larvae_confirmed, c.action_taken, c.cleared_7d,
-        `"${c.notes.replace(/"/g, '""')}"`
+        `"${(c.notes || '').replace(/"/g, '""')}"`
       ].join(','));
       triggerDownload('canalytics_ground_log.csv', [header, ...rows].join('\n'), 'text/csv');
       showToast('Exported canalytics_ground_log.csv');
@@ -1217,7 +1437,7 @@
     document.getElementById('btn-close-sources').addEventListener('click', () => modal.classList.add('hidden'));
     modal.addEventListener('click', e => { if (e.target === modal) modal.classList.add('hidden'); });
 
-    // Import Ground-Truthing CSV (Joins on pin_id to update live dashboard)
+    // Import Ground-Truthing CSV (Joins on pin_id to update active scenario)
     document.getElementById('input-csv-file').addEventListener('change', e => {
       const file = e.target.files[0];
       if (!file) return;
@@ -1225,17 +1445,18 @@
       reader.onload = ev => {
         const lines = ev.target.result.split(/\r?\n/).filter(l => l.trim());
         if (lines.length < 2) { showToast('CSV file is empty'); return; }
-        const headers = lines[0].split(',').map(h => h.trim().toLowerCase());
+        const headers = parseCSVLine(lines[0]).map(h => h.toLowerCase());
         const idxPin = headers.indexOf('pin_id');
         if (idxPin === -1) { showToast('CSV missing pin_id column'); return; }
         const idxWater = headers.indexOf('water_present');
         const idxLarvae = headers.findIndex(h => h.startsWith('larvae_confirmed'));
         const idxAction = headers.indexOf('action_taken');
         const idxCleared = headers.findIndex(h => h.startsWith('cleared'));
+        const containers = currentContainers();
         let matched = 0;
         for (let i = 1; i < lines.length; i++) {
-          const cols = lines[i].split(',').map(c => c.trim().replace(/^"|"$/g, ''));
-          const target = state.containers.find(c => c.pin_id === cols[idxPin]);
+          const cols = parseCSVLine(lines[i]);
+          const target = containers.find(c => c.pin_id === cols[idxPin]);
           if (target) {
             if (idxWater !== -1 && cols[idxWater]) target.water_present = cols[idxWater];
             if (idxLarvae !== -1 && cols[idxLarvae]) target.larvae_confirmed = cols[idxLarvae];
@@ -1262,6 +1483,7 @@
     document.getElementById('btn-close-mobile').addEventListener('click', () => mobileModal.classList.add('hidden'));
     mobileModal.addEventListener('click', e => { if (e.target === mobileModal) mobileModal.classList.add('hidden'); });
     document.getElementById('btn-mobile-back-list').addEventListener('click', () => { state.mobileSelectedId = null; renderMobileUI(); });
+    document.getElementById('btn-mob-lang').addEventListener('click', () => { state.mobileBilingual = !state.mobileBilingual; renderMobileUI(); });
     document.getElementById('mob-filter-all').addEventListener('click', () => { state.mobileFilter = 'all'; state.mobileSelectedId = null; renderMobileUI(); });
     document.getElementById('mob-filter-ground').addEventListener('click', () => { state.mobileFilter = 'ground'; state.mobileSelectedId = null; renderMobileUI(); });
     document.getElementById('mob-filter-pending').addEventListener('click', () => { state.mobileFilter = 'pending'; state.mobileSelectedId = null; renderMobileUI(); });
