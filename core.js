@@ -134,6 +134,60 @@
       canalTotal:scenario.bottlenecks.reduce((n,b)=>n+b.area_m2,0),
       canalCleared:scenario.bottlenecks.filter(b=>b.cleared).reduce((n,b)=>n+b.area_m2,0)};
   }
+  const MAX_PHOTO=160000, MAX_EVIDENCE=2400000;
+  function taskFields(props) {
+    const assigned_team=asText(props.assigned_team).slice(0,80), due_date=dateValue(props.due_date);
+    const raw=props.evidence ?? [];
+    if(!Array.isArray(raw)||raw.length>3) throw new Error('Maximum three photos per record');
+    const evidence=raw.map(photo=>{
+      if(!photo || typeof photo.data_url!=='string'||photo.data_url.length>MAX_PHOTO||!/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]*={0,2}$/.test(photo.data_url)) throw new Error('Invalid/oversized JPEG evidence');
+      return {id:validId(photo.id,'','photo ID'),data_url:photo.data_url,caption:asText(photo.caption).slice(0,200),captured_at:dateValue(photo.captured_at),stage:enumValue(photo.stage,['Before','After','Inspection'],'Inspection','evidence stage')};
+    });
+    if(new Set(evidence.map(p=>p.id)).size!==evidence.length) throw new Error('Duplicate photo ID');
+    return {assigned_team,due_date,evidence};
+  }
+  function priority(item) {
+    if(item.pin_id) {
+      if(isCleared(item)) return 'Completed';
+      if(item.larvae_confirmed==='Yes') return 'High';
+      if(item.water_present==='Yes'||item.water_present==='Pending'||item.water_present==='Inaccessible') return 'Medium';
+      return 'Low';
+    }
+    return item.cleared?'Completed':item.severity;
+  }
+  function rank(items) {
+    const levels={High:0,Medium:1,Low:2,Completed:3};
+    return [...items].sort((a,b)=>levels[priority(a)]-levels[priority(b)]||(a.due_date||'9999').localeCompare(b.due_date||'9999')||(a.pin_id||a.bottleneck_id).localeCompare(b.pin_id||b.bottleneck_id));
+  }
+  function targetPoint(item) {
+    return item.pin_id?[item.lat,item.lng]:item.coords[0];
+  }
+  function navigation(from,to) {
+    if(![from,to].every(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)&&Math.abs(p[0])<=90&&Math.abs(p[1])<=180)) throw new Error('Invalid GPS coordinates');
+    const r=Math.PI/180,a=from[0]*r,b=to[0]*r,d=(to[1]-from[1])*r;
+    const h=Math.sin((b-a)/2)**2+Math.cos(a)*Math.cos(b)*Math.sin(d/2)**2;
+    return {distance:6371008.8*2*Math.asin(Math.sqrt(Math.min(1,h))),bearing:(Math.atan2(Math.sin(d)*Math.cos(b),Math.cos(a)*Math.sin(b)-Math.sin(a)*Math.cos(b)*Math.cos(d))/r+360)%360};
+  }
+  function evidenceSize(scenarios) {
+    return scenarios.flatMap(sc=>[...sc.containers,...sc.bottlenecks]).reduce((n,item)=>n+(item.evidence||[]).reduce((a,p)=>a+p.data_url.length,0),0);
+  }
+  function photoPackage(scenario,flight) {
+    return {version:1,source:scenario.source,flight,records:[...scenario.containers,...scenario.bottlenecks].filter(x=>x.evidence?.length).map(x=>({id:x.pin_id||x.bottleneck_id,type:x.pin_id?'container':'bottleneck',geometry:x.pin_id?[x.lat,x.lng]:x.coords,evidence:taskFields(x).evidence}))};
+  }
+  function importPhotos(pkg,scenario,flight) {
+    if(!pkg||pkg.version!==1||pkg.source!==scenario.source||pkg.flight!==flight||!Array.isArray(pkg.records)||pkg.records.length>10000) throw new Error('Evidence package differs from active flight/source');
+    const copy={...scenario,containers:scenario.containers.map(x=>({...x})),bottlenecks:scenario.bottlenecks.map(x=>({...x}))};
+    const seen=new Set();
+    for(const row of pkg.records) {
+      if(!row||!['container','bottleneck'].includes(row.type)||seen.has(row.type+':'+row.id)) throw new Error('Invalid or duplicate evidence record');
+      seen.add(row.type+':'+row.id);
+      const item=(row.type==='container'?copy.containers:copy.bottlenecks).find(x=>(x.pin_id||x.bottleneck_id)===row.id);
+      if(!item||JSON.stringify(item.pin_id?[item.lat,item.lng]:item.coords)!==JSON.stringify(row.geometry)) throw new Error('Evidence site geometry/ID mismatch');
+      item.evidence=taskFields({evidence:row.evidence}).evidence;
+    }
+    if(evidenceSize([copy])>MAX_EVIDENCE) throw new Error('Evidence collection exceeds local capacity');
+    return copy;
+  }
   function normalizeContainer(props, lat, lng, fallbackId) {
     const water_present = enumValue(props.water_present, WATER, 'Pending', 'water_present');
     const larvae_confirmed = enumValue(props.larvae_confirmed ?? props.larvae_confirmed_dipper, LARVAE, 'Pending', 'larvae_confirmed');
@@ -152,7 +206,7 @@
       inspected_at: dateValue(props.inspected_at),
       cleared_at: dateValue(props.cleared_at),
       initial_water_present: enumValue(props.initial_water_present, WATER, ['Yes','No'].includes(water_present)?water_present:'Pending','initial_water_present'),
-      notes: asText(props.notes ?? props.field_notes, '')
+      notes: asText(props.notes ?? props.field_notes, ''), ...taskFields(props)
     };
     validateDates(c);
     if (boolValue(props.cleared_7d ?? props.cleared_within_7d) && !withinSevenDays(c)) throw new Error('Claimed 7-day clearance requires dates and a completed action');
@@ -216,7 +270,7 @@
         ring.pop();
         const area = polygonArea(ring);
         const b = {bottleneck_id:validId(p.bottleneck_id, 'CNL-' + String(idx+1).padStart(3,'0'), 'bottleneck_id'), area_m2:area,
-          severity:enumValue(p.severity, SEVERITY, 'Medium', 'severity'), cleared:boolValue(p.cleared), notes:asText(p.notes), coords:ring};
+          severity:enumValue(p.severity, SEVERITY, 'Medium', 'severity'), cleared:boolValue(p.cleared), notes:asText(p.notes), coords:ring, ...taskFields(p)};
         if (ids.has('B:' + b.bottleneck_id)) throw new Error('Duplicate bottleneck ID: ' + b.bottleneck_id);
         ids.add('B:' + b.bottleneck_id); bottlenecks.push(b);
       } else throw new Error('Unsupported geometry: ' + g.type + ' (export points or simple polygons)');
@@ -224,6 +278,7 @@
     if(sources.has('simulation') && sources.size>1) throw new Error('Do not mix simulated and unlabelled/imported features');
     const source=parsed.canalytics?.source==='simulation'||(sources.size===1&&sources.has('simulation'))?'simulation':'imported';
     if((parsed.canalytics?.source==='imported' && source==='simulation') || (parsed.canalytics?.source==='simulation' && sources.has('imported'))) throw new Error('Conflicting dataset provenance');
+    if(evidenceSize([{containers,bottlenecks}])>MAX_EVIDENCE) throw new Error('Evidence collection exceeds local capacity');
     return {containers, bottlenecks, source};
   }
   // RFC-style CSV quoting, escaped quotes, CRLF and quoted multiline cells.
@@ -292,10 +347,11 @@
       if(v && boolValue(v)!==withinSevenDays(next)) throw new Error('7-day clearance flag disagrees with dates for '+id);
       next.cleared_7d=withinSevenDays(next);
       v=read(['notes','field_notes']); if(v) next.notes=v;
+      for(const key of ['assigned_team','due_date']) { const col=pos([key]); if(col>=0) next[key]=key==='due_date'?dateValue(row[col]):asText(row[col]).slice(0,80); }
       if(next.larvae_confirmed==='Yes' && next.water_present!=='Yes') throw new Error('Larvae positive requires confirmed water for '+id);
       updates.set(id,next);
     }
     return {containers:containers.map(c=>updates.get(c.pin_id)||c),matched:[...updates.values()].filter(Boolean).length,unmatched};
   }
-  return {BOUNDS,WATER,LARVAE,ACTION,ACCESS,escapeHTML,inBounds,nextId,zoneFor,polygonArea,imageBounds,dateValue,today,isCleared,withinSevenDays,setField,kpis,parseGeoJSON,parseCSV,csvCell,joinCSV};
+  return {MAX_PHOTO,MAX_EVIDENCE,taskFields,priority,rank,targetPoint,navigation,evidenceSize,photoPackage,importPhotos,BOUNDS,WATER,LARVAE,ACTION,ACCESS,escapeHTML,inBounds,nextId,zoneFor,polygonArea,imageBounds,dateValue,today,isCleared,withinSevenDays,setField,kpis,parseGeoJSON,parseCSV,csvCell,joinCSV};
 });

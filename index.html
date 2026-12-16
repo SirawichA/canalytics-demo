@@ -152,6 +152,9 @@
         </label>
         <div class="mb-3 p-2 border border-slate-300 rounded text-[11px] text-slate-700 space-y-2">
           <label class="flex gap-2 items-start"><input id="save-imported" type="checkbox" class="mt-0.5" /> Save imported data on this device (not encrypted)</label>
+          <label class="flex gap-2 items-start"><input type="checkbox" id="save-evidence"> Save photos locally (not encrypted)</label>
+          <button id="btn-export-evidence" type="button" class="toolbar-btn">Export photo evidence</button>
+          <label>Import photo evidence package<input id="input-evidence" type="file" accept=".json,application/json"></label>
           <p id="storage-status" role="status" class="text-slate-600">Demo data saved locally; imported data requires opt-in. Do not use shared devices or export identifying notes publicly.</p>
           <button id="btn-export-summary" type="button" class="w-full rounded-md border border-slate-300 py-1.5 text-emerald-800 font-semibold">Export summary (no coordinates)</button>
         </div>
@@ -486,6 +489,7 @@
       mobileSelectedId: null,
       mobileBilingual: true,
       saveImported: false,
+      saveEvidence: false,
       unsavedImported: false
     };
 
@@ -496,11 +500,14 @@
         const scenarios={};
         for(const mode of ['baseline','post30']) {
           const scenario=state.scenarios[mode];
-          if(scenario.source==='simulation'||state.saveImported) scenarios[mode]=scenario;
+          if(scenario.source==='simulation'||state.saveImported) {
+            const strip=items=>items.map(({evidence,...item})=>({...item,evidence:state.saveEvidence?evidence||[]:[]}));
+            scenarios[mode]={...scenario,containers:strip(scenario.containers),bottlenecks:strip(scenario.bottlenecks)};
+          }
         }
-        localStorage.setItem(STORAGE_KEY,JSON.stringify({mode:state.mode,scenarios,saveImported:state.saveImported}));
-        state.unsavedImported=Object.values(state.scenarios).some(x=>x.source==='imported')&&!state.saveImported;
-        status.textContent=state.unsavedImported?'Imported data not saved — export before closing or enable local storage.':'Saved on this browser only (not encrypted). Export a backup.';
+        localStorage.setItem(STORAGE_KEY,JSON.stringify({mode:state.mode,scenarios,saveImported:state.saveImported,saveEvidence:state.saveEvidence}));
+        state.unsavedImported=(Object.values(state.scenarios).some(x=>x.source==='imported')&&!state.saveImported)||(!state.saveEvidence&&Canalytics.evidenceSize(Object.values(state.scenarios))>0);
+        status.textContent=state.unsavedImported?'Imported data or photos not saved — export before closing or enable local storage.':'Saved on this browser only (not encrypted). Export a backup.';
       } catch(err) {
         status.textContent='Local storage unavailable or full — export a backup before closing.';
         state.unsavedImported=true;
@@ -512,20 +519,22 @@
         if (!raw) return;
         const saved=JSON.parse(raw);
         state.saveImported=saved.saveImported===true;
+        state.saveEvidence=saved.saveEvidence===true;
         for(const mode of ['baseline','post30']) {
           const sc=saved.scenarios?.[mode];
           if(!sc || !Array.isArray(sc.containers)||!Array.isArray(sc.bottlenecks)) continue;
           if(sc.source!=='simulation' && !state.saveImported) continue;
           // Treat persisted data as untrusted, revalidate using the same import path.
           const features=[
-            ...sc.containers.map(c=>({type:'Feature',properties:{...c,layer:'suspect_containers'},geometry:{type:'Point',coordinates:[c.lng,c.lat]}})),
-            ...sc.bottlenecks.map(b=>({type:'Feature',properties:{...b,layer:'canal_bottlenecks'},geometry:{type:'Polygon',coordinates:[[...b.coords,b.coords[0]].map(p=>[p[1],p[0]])]}}))
+            ...sc.containers.map(c=>({type:'Feature',properties:{...c,evidence:state.saveEvidence?c.evidence:[],layer:'suspect_containers'},geometry:{type:'Point',coordinates:[c.lng,c.lat]}})),
+            ...sc.bottlenecks.map(b=>({type:'Feature',properties:{...b,evidence:state.saveEvidence?b.evidence:[],layer:'canal_bottlenecks'},geometry:{type:'Polygon',coordinates:[[...b.coords,b.coords[0]].map(p=>[p[1],p[0]])]}}))
           ];
           state.scenarios[mode]=parseGeoJSON({type:'FeatureCollection',canalytics:{source:sc.source},features});
         }
         if(saved.mode==='post30' && saved.scenarios?.post30) state.mode='post30';
       } catch(err) { console.warn('Canalytics: invalid or unavailable local session',err.message); }
       document.getElementById('save-imported').checked=state.saveImported;
+      document.getElementById('save-evidence').checked=state.saveEvidence;
     }
     restoreSession();
 
@@ -694,6 +703,86 @@
       ['access_tier','initial_water_present','detected_at','inspected_at','cleared_at'].forEach(key=>document.getElementById(prefix+'-'+key).addEventListener('change',e=>updateField(item,key,e.target.value)));
     }
 
+    function priorityTag(item) {
+      const value=Canalytics.priority(item);
+      return `<span class="priority-tag priority-${value.toLowerCase()}">${value}</span>`;
+    }
+    function recordTools(item,prefix) {
+      const [lat,lng]=Canalytics.targetPoint(item);
+      const photos=item.evidence||[];
+      return `<section class="record-form field-tools">
+        <h3>Field assignment</h3>
+        <p>${priorityTag(item)} <span class="field-muted">Operational priority, not disease risk</span></p>
+        <label>Volunteer team<input id="${prefix}-team" maxlength="80" value="${esc(item.assigned_team||'')}" placeholder="Team code"></label>
+        <label>Due date<input id="${prefix}-due" type="date" value="${esc(item.due_date||'')}"></label>
+        <button id="${prefix}-save-task" class="toolbar-btn" type="button">Save assignment</button>
+        <h3>GPS guidance</h3>
+        <p>${lat.toFixed(6)}, ${lng.toFixed(6)}</p>
+        <button type="button" id="${prefix}-gps" class="toolbar-btn">Measure from my location</button>
+        <p id="${prefix}-gps-result" role="status" class="field-muted">Location is requested only when tapped; straight-line guidance, not a safe route.</p>
+        <a class="field-link" href="https://www.google.com/maps/dir/?api=1&amp;destination=${lat},${lng}&amp;travelmode=walking" target="_blank" rel="noopener noreferrer">Open walking directions (external)</a>
+        <p class="field-muted">Stay on public ground; do not climb roofs, enter canals or trespass. Map destination is a survey site, not an access point.</p>
+        <h3>Photo evidence (${photos.length}/3)</h3>
+        <p class="field-muted">Avoid faces, addresses and identifying details. Photos remain on this device unless exported. Uploaded evidence is not independently verified.</p>
+        ${photos.map((p,i)=>`<figure class="evidence-photo"><img src="${esc(p.data_url)}" alt="Field evidence"><figcaption>${esc(p.stage)} · ${esc(p.captured_at||'Date not recorded')}<br><span data-no-translate>${esc(p.caption)}</span></figcaption><button type="button" class="toolbar-btn" id="${prefix}-remove-${i}">Remove photo</button></figure>`).join('')}
+        ${photos.length<3?`<label>Evidence stage<select id="${prefix}-stage"><option value="Inspection">Inspection</option><option value="Before">Before</option><option value="After">After</option></select></label>
+        <label>Photo date<input type="date" id="${prefix}-photo-date" value="${Canalytics.today()}"></label>
+        <label>Caption<input id="${prefix}-caption" maxlength="200"></label>
+        <label>Add photo<input type="file" id="${prefix}-photo" accept="image/jpeg,image/png,image/webp"></label>`:''}
+      </section>`;
+    }
+    async function compressedPhoto(file) {
+      if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>15*1024*1024) throw new Error('Choose a JPEG, PNG or WebP under 15 MB');
+      const url=URL.createObjectURL(file);
+      try {
+        const img=new Image(); img.src=url; await img.decode();
+        if(!img.naturalWidth||!img.naturalHeight||img.naturalWidth*img.naturalHeight>60000000) throw new Error('Image dimensions exceed limit');
+        const canvas=document.createElement('canvas'),scale=Math.min(1,900/Math.max(img.naturalWidth,img.naturalHeight));
+        canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));
+        const ctx=canvas.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);
+        for(let quality of [.8,.6,.4,.25]) {
+          const data=canvas.toDataURL('image/jpeg',quality);
+          if(data.length<=Canalytics.MAX_PHOTO) return data;
+        }
+        throw new Error('Photo too detailed; resize it before attaching');
+      } finally { URL.revokeObjectURL(url); }
+    }
+    function bindRecordTools(item,prefix) {
+      const el=s=>document.getElementById(prefix+'-'+s), scenario=state.scenarios[state.mode];
+      el('save-task').addEventListener('click',()=>{
+        try { const task=Canalytics.taskFields({...item,assigned_team:el('team').value,due_date:el('due').value});Object.assign(item,task);renderAll();showToast('Assignment saved'); }
+        catch(err){showToast(err.message);}
+      });
+      el('gps').addEventListener('click',()=>{
+        const result=el('gps-result');
+        if(!window.navigator?.geolocation){result.textContent='GPS unavailable; use a secure HTTPS page or supported device.';return;}
+        result.textContent='Requesting device location…';
+        window.navigator.geolocation.getCurrentPosition(pos=>{
+          const {latitude,longitude,accuracy}=pos.coords;
+          const nav=Canalytics.navigation([latitude,longitude],Canalytics.targetPoint(item));
+          result.textContent=`${Math.round(nav.distance)} m straight-line · bearing ${Math.round(nav.bearing)%360}° true · GPS accuracy ±${Math.round(accuracy)} m`;
+        },()=>{result.textContent='Location unavailable or permission denied.';},{enableHighAccuracy:true,timeout:15000,maximumAge:0});
+      });
+      (item.evidence||[]).forEach((p,i)=>el('remove-'+i).addEventListener('click',()=>{
+        if(!window.confirm('Remove this evidence photo?'))return;
+        item.evidence=item.evidence.filter(x=>x.id!==p.id);renderAll();
+      }));
+      if((item.evidence||[]).length<3) el('photo').addEventListener('change',async e=>{
+        const file=e.target.files[0];if(!file)return;
+        const caption=el('caption').value,stage=el('stage').value,captured_at=el('photo-date').value;
+        e.target.value='';
+        try {
+          const data_url=await compressedPhoto(file);
+          if(scenario!==state.scenarios[state.mode]||![...scenario.containers,...scenario.bottlenecks].includes(item)) throw new Error('Record or flight changed; photo cancelled');
+          const evidence=[...(item.evidence||[]),{id:'P'+Date.now().toString(36)+Math.random().toString(36).slice(2,8),data_url,caption,stage,captured_at}];
+          const task=Canalytics.taskFields({...item,evidence});
+          const size=Canalytics.evidenceSize(Object.values(state.scenarios))+data_url.length;
+          if(size>Canalytics.MAX_EVIDENCE)throw new Error('Evidence capacity reached; export and remove unused photos');
+          Object.assign(item,task);renderAll();showToast('Photo attached');
+        } catch(err){showToast(err.message);}
+      });
+    }
+
     // --- Inspector / List Renderer ---
     function renderInspector() {
       const containers = currentContainers();
@@ -770,6 +859,7 @@
               <span class="text-xs text-slate-800 font-medium">4. Verified completed intervention (dates determine 7-day metric)</span>
             </label>
           </div>
+          ${recordTools(item,'desk')}
         `;
 
         document.getElementById('field-water').addEventListener('change', e => updateField(item,'water_present',e.target.value));
@@ -777,6 +867,7 @@
         document.getElementById('field-action').addEventListener('change', e => updateField(item,'action_taken',e.target.value));
         document.getElementById('field-cleared').addEventListener('change', e => updateField(item,'cleared',e.target.checked));
         bindDates(item,'field');
+        bindRecordTools(item,'desk');
         return;
       }
 
@@ -801,8 +892,10 @@
               </label>
             </div>
           </div>
+          ${recordTools(b,'desk')}
         `;
 
+        bindRecordTools(b,'desk');
         document.getElementById('field-canal-cleared').addEventListener('change', e => {
           b.cleared = e.target.checked;
           renderAll();
@@ -814,8 +907,8 @@
       titleEl.textContent = `Hotspots (${containers.length + bottlenecks.length})`;
       backBtn.classList.add('hidden');
 
-      let html = '<div class="queue-group">Suspect containers</div>';
-      containers.forEach(c => {
+      let html = '<div class="queue-group">Suspect containers · priority order</div>';
+      Canalytics.rank(containers).forEach(c => {
         const dot = isCleared(c) ? 'bg-slate-400 border border-dashed border-white' : (c.access_tier === 'Ground_Accessible' ? 'bg-emerald-500' : 'bg-amber-500');
         const flightBadge = c.flight_tag && c.flight_tag !== 'Baseline'
           ? `<span class="text-[9px] px-1 py-0.5 rounded ${c.flight_tag.startsWith('New') ? 'bg-sky-50 text-sky-800' : c.flight_tag === 'Recurring' ? 'bg-rose-50 text-rose-800' : 'bg-slate-100 text-slate-600'}">${esc(c.flight_tag)}</span>`
@@ -827,9 +920,9 @@
                 <span class="w-2.5 h-2.5 rounded-full ${dot} shrink-0"></span>
                 <span class="font-semibold text-slate-800">${esc(c.pin_id)}</span>
                 <span class="text-slate-500 text-[10px]">${esc(c.zone_id)}</span>
-                ${flightBadge}
+                ${flightBadge} ${priorityTag(c)}
               </div>
-              <div class="text-[11px] text-slate-600 truncate">${esc(c.habitat_type.replace(/_/g, ' '))}</div>
+              <div class="text-[11px] text-slate-600 truncate">${esc(c.habitat_type.replace(/_/g, ' '))}</div><div data-no-translate class="field-muted">${esc(c.assigned_team||'')} ${esc(c.due_date||'')}</div>
             </div>
             <span class="text-[10px] px-1.5 py-0.5 rounded shrink-0 ${isCleared(c) ? 'bg-slate-200 text-slate-800' : 'bg-slate-100 text-amber-800'}">
               ${isCleared(c) ? '✓ Cleared' : c.water_present === 'Pending' ? 'Unchecked' : 'Active'}
@@ -839,7 +932,7 @@
       });
 
       html += '<div class="queue-group">Canal waste</div>';
-      bottlenecks.forEach(b => {
+      Canalytics.rank(bottlenecks).forEach(b => {
         const sevDot = b.cleared ? 'bg-emerald-400' : (b.severity === 'High' ? 'bg-rose-500' : 'bg-sky-400');
         html += `
           <button type="button" data-select-type="bottleneck" data-select-id="${esc(b.bottleneck_id)}" class="queue-row">
@@ -848,7 +941,7 @@
                 <span class="w-2.5 h-2.5 rounded-sm ${sevDot} shrink-0"></span>
                 <span class="font-semibold text-sky-800">${esc(b.bottleneck_id)} • ${b.area_m2} m²</span>
               </div>
-              <div class="text-[11px] text-slate-600">${esc(b.severity)} Severity</div>
+              <div class="text-[11px] text-slate-600">${priorityTag(b)} ${esc(b.severity)} Severity</div><div data-no-translate class="field-muted">${esc(b.assigned_team||'')} ${esc(b.due_date||'')}</div>
             </div>
             <span class="text-[10px] px-1.5 py-0.5 rounded ${b.cleared ? 'bg-emerald-50 text-emerald-800' : 'bg-rose-50 text-rose-800'}">
               ${b.cleared ? 'Cleared' : 'Blocked'}
@@ -900,6 +993,15 @@
         }
       });
 
+      if (state.mobileSelectedId && state.mobileSelectedId.startsWith('canal:')) {
+        const b=currentBottlenecks().find(x=>'canal:'+x.bottleneck_id===state.mobileSelectedId);
+        if(!b){state.mobileSelectedId=null;return renderMobileUI();}
+        backBtn.classList.remove('hidden');
+        bodyEl.innerHTML=`<div class="record-form"><h3>${esc(b.bottleneck_id)}</h3><p data-no-translate>${esc(b.notes)}</p><label><input id="mob-canal-complete" type="checkbox" ${b.cleared?'checked':''}> Mark canal cleared</label></div>${recordTools(b,'mob-tools')}`;
+        bindRecordTools(b,'mob-tools');
+        document.getElementById('mob-canal-complete').addEventListener('change',e=>{b.cleared=e.target.checked; renderAll();});
+        return;
+      }
       if (state.mobileSelectedId) {
         const item = containers.find(c => c.pin_id === state.mobileSelectedId);
         if (!item) { state.mobileSelectedId = null; return renderMobileUI(); }
@@ -944,8 +1046,10 @@
               ${isCleared(item) ? (bi ? '✓ บันทึกกำจัดแล้ว (แตะเพื่อยกเลิก) / Cleared' : '✓ Logged as Cleared (Tap to Undo)') : (bi ? 'บันทึกว่ากำจัดแล้ว / Mark Pin Cleared ✓' : 'Mark Pin Cleared ✓')}
             </button>
           </div>
+          ${recordTools(item,'mob-tools')}
         `;
 
+        bindRecordTools(item,'mob-tools');
         document.getElementById('mob-btn-locate').addEventListener('click', () => {
           state.selectedType = 'container';
           state.selectedId = item.pin_id;
@@ -965,13 +1069,14 @@
       }
 
       backBtn.classList.add('hidden');
-      const filtered = containers.filter(c => {
+      const filtered = Canalytics.rank(containers).filter(c => {
         if (state.mobileFilter === 'ground') return c.access_tier === 'Ground_Accessible';
         if (state.mobileFilter === 'pending') return !isCleared(c);
         return true;
       });
 
-      if (!filtered.length) {
+      const canals=state.mobileFilter==='ground'?[]:Canalytics.rank(currentBottlenecks()).filter(b=>state.mobileFilter!=='pending'||!b.cleared);
+      if (!filtered.length&&!canals.length) {
         bodyEl.innerHTML = '<div class="text-center py-8 text-slate-600">All pins in this filter are cleared!</div>';
         return;
       }
@@ -986,9 +1091,9 @@
               <div class="flex items-center gap-1.5 mb-0.5 flex-wrap">
                 <span class="font-semibold text-slate-900">${esc(c.pin_id)}</span>
                 <span class="text-[10px] text-slate-600">Zone ${esc(c.zone_id)}</span>
-                ${badge}
+                ${badge} ${priorityTag(c)}
               </div>
-              <div class="text-[11px] text-slate-700 truncate">${esc(c.habitat_type.replace(/_/g, ' '))}</div>
+              <div class="text-[11px] text-slate-700 truncate">${esc(c.habitat_type.replace(/_/g, ' '))}</div><div data-no-translate class="field-muted">${esc(c.assigned_team||'')} ${esc(c.due_date||'')}</div>
             </div>
             <span class="text-[10px] font-bold px-2 py-1 rounded-md shrink-0 ${isCleared(c) ? 'bg-slate-200 text-slate-800' : 'bg-slate-100 text-emerald-800'}">
               ${isCleared(c) ? '✓ Done' : (bi ? 'ตรวจ ›' : 'Inspect ›')}
@@ -997,6 +1102,7 @@
         `;
       }).join('');
 
+      bodyEl.innerHTML+=canals.length?'<div class="queue-group">Canal waste</div>'+canals.map(b=>`<button class="queue-row" type="button" data-mob-pin="canal:${esc(b.bottleneck_id)}"><span>${esc(b.bottleneck_id)} · ${b.area_m2} m² <span data-no-translate>${esc(b.assigned_team||'')}</span></span>${priorityTag(b)}</button>`).join(''):'';
       bodyEl.querySelectorAll('[data-mob-pin]').forEach(btn => {
         btn.addEventListener('click', () => {
           state.mobileSelectedId = btn.dataset.mobPin;
@@ -1128,7 +1234,7 @@
 
     document.getElementById('btn-reset-demo').addEventListener('click', () => {
       if(!window.confirm('Reset BOTH flights to simulated defaults and erase local saved field data? Export a backup first.')) return;
-      state.saveImported=false; document.getElementById('save-imported').checked=false;
+      state.saveImported=false; state.saveEvidence=false; document.getElementById('save-imported').checked=false; document.getElementById('save-evidence').checked=false;
       if(state.dropPinMode) document.getElementById('btn-drop-pin').click();
       document.getElementById('btn-clear-overlay').click();
       try{localStorage.removeItem(STORAGE_KEY);}catch(err){}
@@ -1341,7 +1447,7 @@
             action_taken: c.action_taken,
             cleared_7d: withinSevenDays(c),
             detected_at:c.detected_at, inspected_at:c.inspected_at, cleared_at:c.cleared_at, initial_water_present:c.initial_water_present,
-            notes: c.notes
+            notes: c.notes, assigned_team:c.assigned_team||'', due_date:c.due_date||''
           },
           geometry: { type: 'Point', coordinates: [c.lng, c.lat] }
         })),
@@ -1354,7 +1460,7 @@
             area_m2: b.area_m2,
             severity: b.severity,
             cleared: b.cleared,
-            notes: b.notes
+            notes: b.notes, assigned_team:b.assigned_team||'', due_date:b.due_date||''
           },
           geometry: {
             type: 'Polygon',
@@ -1369,10 +1475,10 @@
 
     document.getElementById('btn-export-csv').addEventListener('click', () => {
       if(state.scenarios[state.mode].source==='imported' && !window.confirm('This CSV can contain sensitive notes. Share only with authorized field staff. Continue?')) return;
-      const header = 'pin_id,zone_id,habitat_type,access_tier,confidence,water_present,larvae_confirmed,action_taken,cleared_7d,detected_at,inspected_at,cleared_at,initial_water_present,notes,dataset_source,flight';
+      const header = 'pin_id,zone_id,habitat_type,access_tier,confidence,water_present,larvae_confirmed,action_taken,cleared_7d,detected_at,inspected_at,cleared_at,initial_water_present,notes,dataset_source,flight,assigned_team,due_date';
       const rows = currentContainers().map(c => [
         c.pin_id, c.zone_id, c.habitat_type, c.access_tier, c.confidence,
-        c.water_present, c.larvae_confirmed, c.action_taken, withinSevenDays(c), c.detected_at, c.inspected_at, c.cleared_at, c.initial_water_present, c.notes || '',state.scenarios[state.mode].source,state.mode
+        c.water_present, c.larvae_confirmed, c.action_taken, withinSevenDays(c), c.detected_at, c.inspected_at, c.cleared_at, c.initial_water_present, c.notes || '',state.scenarios[state.mode].source,state.mode,c.assigned_team||'',c.due_date||''
       ].map(csvCell).join(','));
       triggerDownload('canalytics_ground_log.csv', [header, ...rows].join('\n'), 'text/csv');
       showToast('Exported canalytics_ground_log.csv');
@@ -1382,6 +1488,30 @@
       if(e.target.checked&&!window.confirm('Save imported data in this browser without encryption? Anyone with access to this browser profile may be able to read it.')) { e.target.checked=false; return; }
       state.saveImported=e.target.checked;
       persist();
+    });
+    document.getElementById('save-evidence').addEventListener('change',e=>{
+      if(e.target.checked&&!window.confirm('Save photos here without encryption?')){e.target.checked=false;return;}
+      state.saveEvidence=e.target.checked;persist();
+    });
+    document.getElementById('btn-export-evidence').addEventListener('click',()=>{
+      if(!window.confirm('Photo export contains photos and exact site geometry. Share only with authorized staff. Continue?'))return;
+      triggerDownload('canalytics_evidence_'+state.mode+'.json',JSON.stringify(Canalytics.photoPackage(state.scenarios[state.mode],state.mode)),'application/json');
+    });
+    document.getElementById('input-evidence').addEventListener('change',e=>{
+      const file=e.target.files[0]; e.target.value=''; if(!file)return;
+      if(file.size>4*1024*1024){showToast('Photo package exceeds 4 MB');return;}
+      const mode=state.mode,scenario=state.scenarios[mode],reader=new FileReader();
+      reader.onerror=()=>showToast('Could not read photo package');
+      reader.onload=ev=>{
+        try{
+          if(mode!==state.mode||scenario!==state.scenarios[mode])throw new Error('Flight changed; import cancelled');
+          const next=Canalytics.importPhotos(JSON.parse(ev.target.result),scenario,mode);
+          if(Canalytics.evidenceSize([next,state.scenarios[mode==='baseline'?'post30':'baseline']])>Canalytics.MAX_EVIDENCE)throw new Error('Evidence capacity reached');
+          if(!window.confirm('Replace evidence for matching records? Export current photos first.'))return;
+          state.scenarios[mode]=next;renderAll();showToast('Photo package imported');
+        }catch(err){showToast(err.message);}
+      };
+      reader.readAsText(file);
     });
     window.addEventListener('beforeunload',e=>{
       if(state.unsavedImported) { e.preventDefault(); e.returnValue=''; }
