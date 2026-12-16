@@ -194,3 +194,24 @@ input[type=checkbox], input[type=range] { accent-color: var(--accent); }
   #print-report tr { break-inside:avoid; }
   #print-report thead { display:table-header-group; }
 }
+.offline-status { margin:0 0 8px; font-size:11px; color:var(--muted); }
+.map-unavailable { display:grid; place-items:center; padding:24px; text-align:center; color:var(--muted); }
+.toolbar-btn:disabled,button:disabled { opacity:.5; cursor:not-allowed; }
+/* Minimal utilities for the field checklist if the external CSS runtime is unavailable. */
+.fallback-style .flex,.fallback-style .inline-flex { display:flex; }
+.fallback-style .grid { display:grid; }
+.fallback-style .grid-cols-2 { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.fallback-style .grid-cols-3 { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.fallback-style .items-center { align-items:center; }
+.fallback-style .justify-between { justify-content:space-between; }
+.fallback-style .flex-wrap { flex-wrap:wrap; }
+.fallback-style [class*="gap-"] { gap:6px; }
+.fallback-style [class*="space-y-"] > *+* { margin-top:7px; }
+.fallback-style .block { display:block; }
+.fallback-style .w-full { width:100%; }
+.fallback-style .min-w-0 { min-width:0; }
+.fallback-style .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+.fallback-style .field-dialog > div:not(.mobile-body) { padding:10px; border-bottom:1px solid var(--line); }
+.fallback-style .record-form button:not(.toolbar-btn),.fallback-style .controls-panel button { padding:6px; border:1px solid var(--line); border-radius:4px; }
+.fallback-style .bg-teal-800,.fallback-style .bg-sky-800,.fallback-style .bg-rose-600 { background:#235c4b; color:white; }
+.fallback-style .record-form select,.fallback-style .controls-panel input:not([type=checkbox]):not([type=range]),.fallback-style .controls-panel select { max-width:100%; border:1px solid var(--line); border-radius:3px; padding:4px; }
