@@ -417,13 +417,12 @@
     </div>
   </div>
 
+  <script src="core.js"></script>
   <script>
+    const { escapeHTML: esc, inBounds, nextId, parseGeoJSON, joinCSV, csvCell } = Canalytics;
     // --- Grounded Coordinates: Khlong Phra Khanong Canal Corridor, Bangkok (13.709574 N, 100.595580 E) ---
     const CENTER = [13.70957, 100.59558];
-    const PILOT_BOUNDS = [
-      [13.70877, 100.59468],
-      [13.71037, 100.59648]
-    ];
+    const PILOT_BOUNDS = Canalytics.BOUNDS;
 
     // --- True Flight 1 Baseline (Day 0: 0% cleared yet; 8/10 checked, 6 hold water, 4 larvae-positive) ---
     function createBaselineContainers() {
@@ -642,8 +641,8 @@
           })
         });
 
-        const tagText = item.flight_tag ? ` • ${item.flight_tag}` : '';
-        marker.bindTooltip(`${item.pin_id} (${item.zone_id})${tagText} • ${item.habitat_type.replace(/_/g, ' ')}`, { direction: 'top', offset: [0, -12] });
+        const tagText = item.flight_tag ? ` • ${esc(item.flight_tag)}` : '';
+        marker.bindTooltip(`${esc(item.pin_id)} (${esc(item.zone_id)})${tagText} • ${esc(item.habitat_type.replace(/_/g, ' '))}`, { direction: 'top', offset: [0, -12] });
         marker.on('click', () => {
           state.selectedType = 'container';
           state.selectedId = item.pin_id;
@@ -662,7 +661,7 @@
           fillColor: color,
           fillOpacity: b.cleared ? 0.22 : 0.44
         });
-        poly.bindTooltip(`${b.bottleneck_id} • ${b.area_m2} m² (${b.cleared ? 'Cleared' : b.severity + ' Severity'})`, { sticky: true });
+        poly.bindTooltip(`${esc(b.bottleneck_id)} • ${b.area_m2} m² (${b.cleared ? 'Cleared' : esc(b.severity) + ' Severity'})`, { sticky: true });
         poly.on('click', () => {
           state.selectedType = 'bottleneck';
           state.selectedId = b.bottleneck_id;
@@ -731,23 +730,23 @@
 
         const accessBadge = item.access_tier === 'Ground_Accessible'
           ? '<span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-semibold">Ground Accessible</span>'
-          : '<span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 font-semibold">Elevated Roof (No Climbing)</span>';
+          : '<span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 font-semibold">Elevated / Unknown Access (No Climbing)</span>';
 
         const flightPill = item.flight_tag
-          ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold ${item.flight_tag.startsWith('New') ? 'bg-sky-500/20 text-sky-300' : item.flight_tag === 'Recurring' ? 'bg-rose-500/20 text-rose-300' : 'bg-slate-800 text-slate-300'}">${item.flight_tag}</span>`
+          ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold ${item.flight_tag.startsWith('New') ? 'bg-sky-500/20 text-sky-300' : item.flight_tag === 'Recurring' ? 'bg-rose-500/20 text-rose-300' : 'bg-slate-800 text-slate-300'}">${esc(item.flight_tag)}</span>`
           : '';
 
         bodyEl.innerHTML = `
           <div class="p-3 rounded-lg bg-slate-950 border border-slate-800 space-y-2">
             <div class="flex items-center justify-between gap-2 flex-wrap">
-              <span class="font-bold text-white text-sm">${item.habitat_type.replace(/_/g, ' ')}</span>
+              <span class="font-bold text-white text-sm">${esc(item.habitat_type.replace(/_/g, ' '))}</span>
               <div class="flex items-center gap-1.5 flex-wrap">${flightPill}${accessBadge}</div>
             </div>
             <div class="grid grid-cols-2 gap-2 text-[11px] text-slate-400">
-              <div>Confidence: <strong class="text-slate-200">${item.confidence}</strong></div>
+              <div>Confidence: <strong class="text-slate-200">${esc(item.confidence)}</strong></div>
               <div>Coords: <strong class="text-slate-200">${item.lat.toFixed(5)}, ${item.lng.toFixed(5)}</strong></div>
             </div>
-            <p class="text-[11px] text-slate-300 leading-relaxed">${item.notes}</p>
+            <p class="text-[11px] text-slate-300 leading-relaxed">${esc(item.notes)}</p>
           </div>
 
           <div class="p-3 rounded-lg bg-slate-950 border border-emerald-500/30 space-y-3">
@@ -821,9 +820,9 @@
           <div class="p-3 rounded-lg bg-slate-950 border border-slate-800 space-y-2">
             <div class="flex items-center justify-between">
               <span class="font-bold text-white text-sm">${b.area_m2} m² Plastic Accumulation</span>
-              <span class="px-2 py-0.5 rounded ${b.severity === 'High' ? 'bg-rose-500/20 text-rose-300' : 'bg-sky-500/20 text-sky-300'} font-semibold">${b.severity} Severity</span>
+              <span class="px-2 py-0.5 rounded ${b.severity === 'High' ? 'bg-rose-500/20 text-rose-300' : 'bg-sky-500/20 text-sky-300'} font-semibold">${esc(b.severity)} Severity</span>
             </div>
-            <p class="text-[11px] text-slate-300 leading-relaxed">${b.notes}</p>
+            <p class="text-[11px] text-slate-300 leading-relaxed">${esc(b.notes)}</p>
             <div class="pt-2 border-t border-slate-800">
               <label class="flex items-center gap-2 cursor-pointer">
                 <input id="field-canal-cleared" type="checkbox" ${b.cleared ? 'checked' : ''} class="rounded border-slate-600 bg-slate-800 text-emerald-500" />
@@ -848,18 +847,18 @@
       containers.forEach(c => {
         const dot = c.cleared_7d ? 'bg-slate-400 border border-dashed border-white' : (c.access_tier === 'Ground_Accessible' ? 'bg-emerald-500' : 'bg-amber-500');
         const flightBadge = c.flight_tag && c.flight_tag !== 'Baseline'
-          ? `<span class="text-[9px] px-1 py-0.5 rounded ${c.flight_tag.startsWith('New') ? 'bg-sky-500/20 text-sky-300' : c.flight_tag === 'Recurring' ? 'bg-rose-500/20 text-rose-300' : 'bg-slate-800 text-slate-400'}">${c.flight_tag}</span>`
+          ? `<span class="text-[9px] px-1 py-0.5 rounded ${c.flight_tag.startsWith('New') ? 'bg-sky-500/20 text-sky-300' : c.flight_tag === 'Recurring' ? 'bg-rose-500/20 text-rose-300' : 'bg-slate-800 text-slate-400'}">${esc(c.flight_tag)}</span>`
           : '';
         html += `
-          <button type="button" data-select-type="container" data-select-id="${c.pin_id}" class="w-full text-left p-2 rounded-lg bg-slate-950/70 hover:bg-slate-800 border border-slate-800 flex items-center justify-between gap-2 transition">
+          <button type="button" data-select-type="container" data-select-id="${esc(c.pin_id)}" class="w-full text-left p-2 rounded-lg bg-slate-950/70 hover:bg-slate-800 border border-slate-800 flex items-center justify-between gap-2 transition">
             <div class="min-w-0">
               <div class="flex items-center gap-1.5 flex-wrap">
                 <span class="w-2.5 h-2.5 rounded-full ${dot} shrink-0"></span>
-                <span class="font-semibold text-slate-200">${c.pin_id}</span>
-                <span class="text-slate-500 text-[10px]">${c.zone_id}</span>
+                <span class="font-semibold text-slate-200">${esc(c.pin_id)}</span>
+                <span class="text-slate-500 text-[10px]">${esc(c.zone_id)}</span>
                 ${flightBadge}
               </div>
-              <div class="text-[11px] text-slate-400 truncate">${c.habitat_type.replace(/_/g, ' ')}</div>
+              <div class="text-[11px] text-slate-400 truncate">${esc(c.habitat_type.replace(/_/g, ' '))}</div>
             </div>
             <span class="text-[10px] px-1.5 py-0.5 rounded shrink-0 ${c.cleared_7d ? 'bg-slate-700 text-slate-200' : 'bg-slate-800 text-amber-300'}">
               ${c.cleared_7d ? '✓ Cleared' : c.water_present === 'Pending' ? 'Unchecked' : 'Active'}
@@ -872,13 +871,13 @@
       bottlenecks.forEach(b => {
         const sevDot = b.cleared ? 'bg-emerald-400' : (b.severity === 'High' ? 'bg-rose-500' : 'bg-sky-400');
         html += `
-          <button type="button" data-select-type="bottleneck" data-select-id="${b.bottleneck_id}" class="w-full text-left p-2 rounded-lg bg-slate-950/70 hover:bg-slate-800 border border-slate-800 flex items-center justify-between gap-2 transition">
+          <button type="button" data-select-type="bottleneck" data-select-id="${esc(b.bottleneck_id)}" class="w-full text-left p-2 rounded-lg bg-slate-950/70 hover:bg-slate-800 border border-slate-800 flex items-center justify-between gap-2 transition">
             <div>
               <div class="flex items-center gap-1.5">
                 <span class="w-2.5 h-2.5 rounded-sm ${sevDot} shrink-0"></span>
-                <span class="font-semibold text-sky-300">${b.bottleneck_id} • ${b.area_m2} m²</span>
+                <span class="font-semibold text-sky-300">${esc(b.bottleneck_id)} • ${b.area_m2} m²</span>
               </div>
-              <div class="text-[11px] text-slate-400">${b.severity} Severity</div>
+              <div class="text-[11px] text-slate-400">${esc(b.severity)} Severity</div>
             </div>
             <span class="text-[10px] px-1.5 py-0.5 rounded ${b.cleared ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'}">
               ${b.cleared ? 'Cleared' : 'Blocked'}
@@ -935,17 +934,17 @@
         if (!item) { state.mobileSelectedId = null; return renderMobileUI(); }
         backBtn.classList.remove('hidden');
 
-        const isRoof = item.access_tier === 'Elevated_Roof';
+        const isRoof = item.access_tier !== 'Ground_Accessible';
         bodyEl.innerHTML = `
           <div class="p-3 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
             <div class="flex items-center justify-between">
-              <span class="font-bold text-white text-sm">${item.pin_id} • Zone ${item.zone_id}</span>
+              <span class="font-bold text-white text-sm">${esc(item.pin_id)} • Zone ${esc(item.zone_id)}</span>
               <span class="text-[10px] px-2 py-0.5 rounded-full font-semibold ${item.cleared_7d ? 'bg-slate-700 text-slate-200' : 'bg-amber-500/20 text-amber-300'}">${item.cleared_7d ? (bi ? '✓ กำจัดแล้ว / Cleared' : 'Cleared ✓') : (bi ? 'รอตรวจสอบ / Needs Action' : 'Needs Action')}</span>
             </div>
-            <div class="text-xs font-semibold text-sky-300">${item.habitat_type.replace(/_/g, ' ')}</div>
-            <div class="text-[11px] text-slate-400">GPS: ${item.lat.toFixed(5)}, ${item.lng.toFixed(5)} • Confidence: ${item.confidence}</div>
-            ${isRoof ? `<div class="p-2 rounded-lg bg-amber-500/15 border border-amber-500/40 text-[11px] text-amber-200 font-medium">${bi ? 'คำเตือนความปลอดภัย: บนหลังคา — ห้ามปีน (DO NOT CLIMB) แจ้งเจ้าของบ้านหรือส่งต่อสำนักงานเขต' : 'Safety Rule: Elevated Roof — DO NOT CLIMB. Show photo to household or escalate to Khet.'}</div>` : ''}
-            <p class="text-[11px] text-slate-300 leading-relaxed">${item.notes}</p>
+            <div class="text-xs font-semibold text-sky-300">${esc(item.habitat_type.replace(/_/g, ' '))}</div>
+            <div class="text-[11px] text-slate-400">GPS: ${item.lat.toFixed(5)}, ${item.lng.toFixed(5)} • Confidence: ${esc(item.confidence)}</div>
+            ${isRoof ? `<div class="p-2 rounded-lg bg-amber-500/15 border border-amber-500/40 text-[11px] text-amber-200 font-medium">${bi ? 'คำเตือนความปลอดภัย: บนหลังคา — ห้ามปีน (DO NOT CLIMB) แจ้งเจ้าของบ้านหรือส่งต่อสำนักงานเขต' : 'Safety Rule: Elevated or Unknown Access — DO NOT CLIMB. Show photo to household or escalate to Khet.'}</div>` : ''}
+            <p class="text-[11px] text-slate-300 leading-relaxed">${esc(item.notes)}</p>
             <button id="mob-btn-locate" type="button" class="w-full py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 text-[11px] font-semibold border border-slate-700">
               ${bi ? 'ดูตำแหน่งบนแผนที่ / Locate Pin on Main Map' : 'Locate Pin on Main Map'}
             </button>
@@ -990,7 +989,7 @@
           item.cleared_7d = !item.cleared_7d;
           if (item.cleared_7d && item.action_taken === 'Pending') item.action_taken = isRoof ? 'Escalated_to_Khet' : 'Emptied';
           renderAll();
-          showToast(`${item.pin_id} updated in simulated log`);
+          showToast(`${esc(item.pin_id)} updated in simulated log`);
         });
         return;
       }
@@ -1012,14 +1011,14 @@
           ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300">${bi ? 'พื้นดิน • Ground' : 'Ground'}</span>`
           : `<span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300">${bi ? 'หลังคา • ห้ามปีน' : 'Roof • No Climb'}</span>`;
         return `
-          <button type="button" data-mob-pin="${c.pin_id}" class="w-full text-left p-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 flex items-center justify-between gap-2 transition">
+          <button type="button" data-mob-pin="${esc(c.pin_id)}" class="w-full text-left p-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 flex items-center justify-between gap-2 transition">
             <div class="min-w-0">
               <div class="flex items-center gap-1.5 mb-0.5 flex-wrap">
-                <span class="font-bold text-white">${c.pin_id}</span>
-                <span class="text-[10px] text-slate-400">Zone ${c.zone_id}</span>
+                <span class="font-bold text-white">${esc(c.pin_id)}</span>
+                <span class="text-[10px] text-slate-400">Zone ${esc(c.zone_id)}</span>
                 ${badge}
               </div>
-              <div class="text-[11px] text-slate-300 truncate">${c.habitat_type.replace(/_/g, ' ')}</div>
+              <div class="text-[11px] text-slate-300 truncate">${esc(c.habitat_type.replace(/_/g, ' '))}</div>
             </div>
             <span class="text-[10px] font-bold px-2 py-1 rounded-lg shrink-0 ${c.cleared_7d ? 'bg-slate-700 text-slate-200' : 'bg-slate-800 text-emerald-300'}">
               ${c.cleared_7d ? '✓ Done' : (bi ? 'ตรวจ ›' : 'Inspect ›')}
@@ -1127,27 +1126,6 @@
       URL.revokeObjectURL(url);
     }
 
-    // --- CSV Line Parser (handles quoted commas) ---
-    function parseCSVLine(line) {
-      const result = [];
-      let cur = '';
-      let inQuotes = false;
-      for (let i = 0; i < line.length; i++) {
-        const ch = line[i];
-        if (ch === '"') {
-          if (inQuotes && line[i + 1] === '"') { cur += '"'; i++; }
-          else inQuotes = !inQuotes;
-        } else if (ch === ',' && !inQuotes) {
-          result.push(cur.trim());
-          cur = '';
-        } else {
-          cur += ch;
-        }
-      }
-      result.push(cur.trim());
-      return result;
-    }
-
     // --- Event Listeners ---
     document.getElementById('btn-baseline').addEventListener('click', () => {
       state.mode = 'baseline';
@@ -1219,15 +1197,15 @@
     map.on('click', e => {
       if (!state.dropPinMode) return;
       const containers = currentContainers();
-      const nextNum = String(containers.length + 1).padStart(3, '0');
+      if (!inBounds(e.latlng.lat, e.latlng.lng)) { showToast('Pin must be inside the pilot boundary'); return; }
       const newPin = {
-        pin_id: `KLT-${nextNum}`,
+        pin_id: nextId(containers, 'pin_id', 'KLT-'),
         zone_id: 'CUSTOM',
         flight_tag: 'Manual Pin',
         lat: e.latlng.lat,
         lng: e.latlng.lng,
         habitat_type: 'Uncovered_Drum_Bucket',
-        access_tier: 'Ground_Accessible',
+        access_tier: 'Unknown',
         confidence: 'Medium',
         water_present: 'Pending',
         larvae_confirmed: 'Pending',
@@ -1250,64 +1228,29 @@
     document.getElementById('input-geojson-file').addEventListener('change', e => {
       const file = e.target.files[0];
       if (!file) return;
+      const mode = state.mode;
       const reader = new FileReader();
+      reader.onerror = () => showToast('Could not read file');
       reader.onload = ev => {
+        if (mode !== state.mode) { showToast('Flight changed; import cancelled'); return; }
         try {
-          const parsed = JSON.parse(ev.target.result);
-          const feats = parsed.type === 'FeatureCollection' ? parsed.features : [];
-          if (!feats.length) {
-            showToast('GeoJSON has no features');
-            return;
-          }
-          const importedContainers = [];
-          const importedBottlenecks = [];
-          feats.forEach((f, idx) => {
-            const props = f.properties || {};
-            if (f.geometry && f.geometry.type === 'Point') {
-              const [lng, lat] = f.geometry.coordinates;
-              importedContainers.push({
-                pin_id: props.pin_id || `QGIS-${String(idx + 1).padStart(3, '0')}`,
-                zone_id: props.zone_id || 'QGIS',
-                flight_tag: props.flight_tag || 'QGIS Import',
-                lat,
-                lng,
-                habitat_type: props.habitat_type || 'Uncovered_Drum_Bucket',
-                access_tier: props.access_tier || 'Ground_Accessible',
-                confidence: props.confidence || 'Medium',
-                water_present: props.water_present || 'Pending',
-                larvae_confirmed: props.larvae_confirmed || 'Pending',
-                action_taken: props.action_taken || 'Pending',
-                cleared_7d: Boolean(props.cleared_7d),
-                notes: props.notes || 'Imported from QGIS GeoJSON.'
-              });
-            } else if (f.geometry && f.geometry.type === 'Polygon') {
-              const ring = f.geometry.coordinates[0] || [];
-              importedBottlenecks.push({
-                bottleneck_id: props.bottleneck_id || `CNL-${String(idx + 1).padStart(2, '0')}`,
-                area_m2: Number(props.area_m2) || 15.0,
-                severity: props.severity || 'Medium',
-                cleared: Boolean(props.cleared),
-                notes: props.notes || 'Imported canal bottleneck from QGIS.',
-                coords: ring.map(pt => [pt[1], pt[0]])
-              });
-            }
-          });
-          if (importedContainers.length) state.scenarios[state.mode].containers = importedContainers;
-          if (importedBottlenecks.length) state.scenarios[state.mode].bottlenecks = importedBottlenecks;
+          const imported = parseGeoJSON(JSON.parse(ev.target.result));
+          if (!imported.containers.length && !imported.bottlenecks.length) throw new Error('GeoJSON has no usable features');
+          if (!window.confirm('Replace both layers in the active flight with this imported dataset? Export existing work first.')) return;
+          state.scenarios[state.mode] = imported;
           state.selectedType = null;
           state.selectedId = null;
+          state.mobileSelectedId = null;
           renderAll();
-          const allPts = [
-            ...currentContainers().map(c => [c.lat, c.lng]),
-            ...currentBottlenecks().flatMap(b => b.coords)
-          ];
+          const allPts = [...currentContainers().map(c => [c.lat, c.lng]), ...currentBottlenecks().flatMap(b => b.coords)];
           if (allPts.length) map.fitBounds(allPts, { padding: [30, 30], maxZoom: 19 });
-          showToast(`Imported ${importedContainers.length} pins & ${importedBottlenecks.length} canal polygons from ${file.name}`);
+          showToast(`Imported ${imported.containers.length} pins & ${imported.bottlenecks.length} canal polygons from ${file.name}`);
         } catch (err) {
-          showToast('Invalid GeoJSON file — export from QGIS in EPSG:4326');
+          showToast('GeoJSON rejected: ' + err.message);
         }
       };
       reader.readAsText(file);
+      e.target.value = '';
     });
 
     document.getElementById('btn-show-list').addEventListener('click', () => {
@@ -1424,9 +1367,8 @@
       const header = 'pin_id,zone_id,habitat_type,access_tier,confidence,water_present,larvae_confirmed,action_taken,cleared_7d,notes';
       const rows = currentContainers().map(c => [
         c.pin_id, c.zone_id, c.habitat_type, c.access_tier, c.confidence,
-        c.water_present, c.larvae_confirmed, c.action_taken, c.cleared_7d,
-        `"${(c.notes || '').replace(/"/g, '""')}"`
-      ].join(','));
+        c.water_present, c.larvae_confirmed, c.action_taken, c.cleared_7d, c.notes || ''
+      ].map(csvCell).join(','));
       triggerDownload('canalytics_ground_log.csv', [header, ...rows].join('\n'), 'text/csv');
       showToast('Exported canalytics_ground_log.csv');
     });
@@ -1441,37 +1383,21 @@
     document.getElementById('input-csv-file').addEventListener('change', e => {
       const file = e.target.files[0];
       if (!file) return;
+      const mode = state.mode;
       const reader = new FileReader();
+      reader.onerror = () => showToast('Could not read file');
       reader.onload = ev => {
-        const lines = ev.target.result.split(/\r?\n/).filter(l => l.trim());
-        if (lines.length < 2) { showToast('CSV file is empty'); return; }
-        const headers = parseCSVLine(lines[0]).map(h => h.toLowerCase());
-        const idxPin = headers.indexOf('pin_id');
-        if (idxPin === -1) { showToast('CSV missing pin_id column'); return; }
-        const idxWater = headers.indexOf('water_present');
-        const idxLarvae = headers.findIndex(h => h.startsWith('larvae_confirmed'));
-        const idxAction = headers.indexOf('action_taken');
-        const idxCleared = headers.findIndex(h => h.startsWith('cleared'));
-        const containers = currentContainers();
-        let matched = 0;
-        for (let i = 1; i < lines.length; i++) {
-          const cols = parseCSVLine(lines[i]);
-          const target = containers.find(c => c.pin_id === cols[idxPin]);
-          if (target) {
-            if (idxWater !== -1 && cols[idxWater]) target.water_present = cols[idxWater];
-            if (idxLarvae !== -1 && cols[idxLarvae]) target.larvae_confirmed = cols[idxLarvae];
-            if (idxAction !== -1 && cols[idxAction]) target.action_taken = cols[idxAction];
-            if (idxCleared !== -1 && cols[idxCleared]) {
-              const v = cols[idxCleared].toLowerCase();
-              target.cleared_7d = (v === 'true' || v === 'yes' || v === '1');
-            }
-            matched++;
-          }
-        }
-        renderAll();
-        showToast(`Joined ${matched} ground-truthing rows from ${file.name}`);
+        if (mode !== state.mode) { showToast('Flight changed; import cancelled'); return; }
+        try {
+          const result = joinCSV(ev.target.result, currentContainers());
+          if (result.unmatched.length) throw new Error(`Unmatched pins: ${result.unmatched.slice(0, 5).join(', ')}`);
+          state.scenarios[state.mode].containers = result.containers;
+          renderAll();
+          showToast(`Joined ${result.matched} ground-truthing rows from ${file.name}`);
+        } catch (err) { showToast('CSV rejected: ' + err.message); }
       };
       reader.readAsText(file);
+      e.target.value = '';
     });
 
     // Mobile Field UI Modal Controls
