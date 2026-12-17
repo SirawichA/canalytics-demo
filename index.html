@@ -27,12 +27,16 @@
         </div>
         <button id="btn-open-mobile" type="button" class="toolbar-btn primary"><i data-lucide="clipboard-list" class="w-4 h-4"></i> Field log</button>
         <button id="btn-open-sources" type="button" class="toolbar-btn"><i data-lucide="layers" class="w-4 h-4"></i> Imagery sources</button>
+        <button id="btn-dashboard-lang" type="button" class="toolbar-btn" data-no-translate>ไทย</button>
+        <button id="btn-compare" type="button" class="toolbar-btn">Compare imagery</button>
+        <button id="btn-print-report" type="button" class="toolbar-btn">Print report</button>
         <button id="btn-reset-demo" type="button" title="Reset both flights to simulated data" class="toolbar-btn reset"><i data-lucide="rotate-ccw" class="w-4 h-4"></i> Reset</button>
       </div>
     </div>
   </header>
 
   <main class="app-content">
+    <p id="offline-status" role="status" class="offline-status"></p>
     <div class="survey-context">
       <h2>Survey overview</h2>
       <span class="data-notice"><span class="status-dot" aria-hidden="true"></span><span id="data-source-badge">Simulated Field Data</span></span>
@@ -152,6 +156,9 @@
         </label>
         <div class="mb-3 p-2 border border-slate-300 rounded text-[11px] text-slate-700 space-y-2">
           <label class="flex gap-2 items-start"><input id="save-imported" type="checkbox" class="mt-0.5" /> Save imported data on this device (not encrypted)</label>
+          <label class="flex gap-2 items-start"><input type="checkbox" id="save-evidence"> Save photos locally (not encrypted)</label>
+          <button id="btn-export-evidence" type="button" class="toolbar-btn">Export photo evidence</button>
+          <label>Import photo evidence package<input id="input-evidence" type="file" accept=".json,application/json"></label>
           <p id="storage-status" role="status" class="text-slate-600">Demo data saved locally; imported data requires opt-in. Do not use shared devices or export identifying notes publicly.</p>
           <button id="btn-export-summary" type="button" class="w-full rounded-md border border-slate-300 py-1.5 text-emerald-800 font-semibold">Export summary (no coordinates)</button>
         </div>
@@ -250,7 +257,7 @@
       <div class="flex items-center justify-between pb-3 border-b border-slate-200">
         <h3 id="sources-title" class="text-base font-semibold text-slate-900">Imagery sources</h3>
         <button id="btn-close-sources" type="button" aria-label="Close imagery sources" class="text-slate-600 hover:text-slate-900 p-1">
-          <i data-lucide="x" class="w-5 h-5"></i>
+          <span aria-hidden="true">×</span>
         </button>
       </div>
       <div class="source-list">
@@ -314,7 +321,7 @@
             EN + ไทย
           </button>
           <button id="btn-close-mobile" type="button" aria-label="Close field log" class="p-1.5 rounded-full bg-slate-100 text-slate-700 hover:text-slate-900">
-            <i data-lucide="x" class="w-4 h-4"></i>
+            <span aria-hidden="true">×</span>
           </button>
         </div>
       </div>
@@ -345,6 +352,21 @@
     </div>
   </div>
 
+  <section id="print-report" aria-label="Printable survey report"></section>
+  <div id="modal-compare" role="dialog" aria-modal="true" aria-labelledby="compare-title" class="modal hidden">
+    <div class="comparison-dialog">
+      <div class="comparison-header"><h2 id="compare-title">Before and after imagery</h2><button id="btn-close-compare" type="button" class="toolbar-btn">Close</button></div>
+      <p>Choose real survey images with the same mapped extent, orientation and aspect ratio. No automated alignment or change measurement. Images are not uploaded or saved.</p>
+      <div class="comparison-inputs">
+        <label>Flight 1 — Before<input type="file" id="compare-file-0" accept="image/jpeg,image/png,image/webp"></label>
+        <label>Flight 2 — After<input type="file" id="compare-file-1" accept="image/jpeg,image/png,image/webp"></label>
+      </div>
+      <label class="compare-check"><input id="compare-aligned" type="checkbox"> I confirm the images are aligned to the same extent and orientation.</label>
+      <p id="comparison-status" role="status">Choose both images.</p>
+      <div id="comparison-view" class="comparison-view hidden"><img id="comparison-before" alt="Baseline image"><img id="comparison-after" alt="Follow-up image"></div>
+      <div class="comparison-range"><span>Before</span><input type="range" id="compare-reveal" aria-label="Follow-up image reveal" min="0" max="100" value="50" disabled><span>After</span><output id="compare-reveal-value">50%</output></div>
+    </div>
+  </div>
   <script src="core.js"></script>
   <script>
     const { escapeHTML: esc, inBounds, nextId, zoneFor, polygonArea, imageBounds, isCleared, withinSevenDays, setField, kpis, parseGeoJSON, joinCSV, csvCell } = Canalytics;
@@ -486,6 +508,8 @@
       mobileSelectedId: null,
       mobileBilingual: true,
       saveImported: false,
+      saveEvidence: false,
+      uiLang: "en",
       unsavedImported: false
     };
 
@@ -496,11 +520,14 @@
         const scenarios={};
         for(const mode of ['baseline','post30']) {
           const scenario=state.scenarios[mode];
-          if(scenario.source==='simulation'||state.saveImported) scenarios[mode]=scenario;
+          if(scenario.source==='simulation'||state.saveImported) {
+            const strip=items=>items.map(({evidence,...item})=>({...item,evidence:state.saveEvidence?evidence||[]:[]}));
+            scenarios[mode]={...scenario,containers:strip(scenario.containers),bottlenecks:strip(scenario.bottlenecks)};
+          }
         }
-        localStorage.setItem(STORAGE_KEY,JSON.stringify({mode:state.mode,scenarios,saveImported:state.saveImported}));
-        state.unsavedImported=Object.values(state.scenarios).some(x=>x.source==='imported')&&!state.saveImported;
-        status.textContent=state.unsavedImported?'Imported data not saved — export before closing or enable local storage.':'Saved on this browser only (not encrypted). Export a backup.';
+        localStorage.setItem(STORAGE_KEY,JSON.stringify({mode:state.mode,scenarios,saveImported:state.saveImported,saveEvidence:state.saveEvidence,uiLang:state.uiLang}));
+        state.unsavedImported=(Object.values(state.scenarios).some(x=>x.source==='imported')&&!state.saveImported)||(!state.saveEvidence&&Canalytics.evidenceSize(Object.values(state.scenarios))>0);
+        status.textContent=state.unsavedImported?'Imported data or photos not saved — export before closing or enable local storage.':'Saved on this browser only (not encrypted). Export a backup.';
       } catch(err) {
         status.textContent='Local storage unavailable or full — export a backup before closing.';
         state.unsavedImported=true;
@@ -512,20 +539,26 @@
         if (!raw) return;
         const saved=JSON.parse(raw);
         state.saveImported=saved.saveImported===true;
+        state.saveEvidence=saved.saveEvidence===true;
+        state.uiLang=saved.uiLang==='th'?'th':'en';
+        if(state.uiLang==='th')state.mobileBilingual=false;
         for(const mode of ['baseline','post30']) {
           const sc=saved.scenarios?.[mode];
           if(!sc || !Array.isArray(sc.containers)||!Array.isArray(sc.bottlenecks)) continue;
           if(sc.source!=='simulation' && !state.saveImported) continue;
           // Treat persisted data as untrusted, revalidate using the same import path.
           const features=[
-            ...sc.containers.map(c=>({type:'Feature',properties:{...c,layer:'suspect_containers'},geometry:{type:'Point',coordinates:[c.lng,c.lat]}})),
-            ...sc.bottlenecks.map(b=>({type:'Feature',properties:{...b,layer:'canal_bottlenecks'},geometry:{type:'Polygon',coordinates:[[...b.coords,b.coords[0]].map(p=>[p[1],p[0]])]}}))
+            ...sc.containers.map(c=>({type:'Feature',properties:{...c,evidence:state.saveEvidence?c.evidence:[],layer:'suspect_containers'},geometry:{type:'Point',coordinates:[c.lng,c.lat]}})),
+            ...sc.bottlenecks.map(b=>({type:'Feature',properties:{...b,evidence:state.saveEvidence?b.evidence:[],layer:'canal_bottlenecks'},geometry:{type:'Polygon',coordinates:[[...b.coords,b.coords[0]].map(p=>[p[1],p[0]])]}}))
           ];
-          state.scenarios[mode]=parseGeoJSON({type:'FeatureCollection',canalytics:{source:sc.source},features});
+          const restored=parseGeoJSON({type:'FeatureCollection',canalytics:{source:sc.source},features});
+          if(Canalytics.evidenceSize([restored,state.scenarios[mode==='baseline'?'post30':'baseline']])>Canalytics.MAX_EVIDENCE) throw new Error('Stored photos exceed local capacity');
+          state.scenarios[mode]=restored;
         }
         if(saved.mode==='post30' && saved.scenarios?.post30) state.mode='post30';
       } catch(err) { console.warn('Canalytics: invalid or unavailable local session',err.message); }
       document.getElementById('save-imported').checked=state.saveImported;
+      document.getElementById('save-evidence').checked=state.saveEvidence;
     }
     restoreSession();
 
@@ -533,28 +566,36 @@
     function currentBottlenecks() { return state.scenarios[state.mode].bottlenecks; }
 
     // --- Initialize Leaflet Map (ArcGIS World Imagery — Canvas-Safe) ---
-    const map = L.map('map', {
+    const mapAvailable=typeof L!=='undefined';
+    const inertLayer={addTo(){return this},clearLayers(){return this},bindTooltip(){return this},on(){return this},setView(){return this},fitBounds(){return this},panTo(){return this},addLayer(){return this},removeLayer(){return this},getContainer(){return document.getElementById('map')},setOpacity(){return this}};
+    const leaflet=mapAvailable?L:Object.fromEntries(['map','tileLayer','layerGroup','rectangle','marker','divIcon','polygon','imageOverlay'].map(x=>[x,()=>inertLayer]));
+    if(!mapAvailable){
+      document.getElementById('map').textContent='Map unavailable. Use the field log and hotspot list.';
+      document.getElementById('map').className='map-unavailable';
+      for(const id of ['btn-drop-pin','btn-reset-view','btn-sample-ortho','input-ortho-file','btn-apply-tms'])document.getElementById(id).disabled=true;
+    }
+    const map = leaflet.map('map', {
       center: CENTER,
       zoom: 18,
       maxZoom: 20,
       minZoom: 15
     });
 
-    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+    leaflet.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
       maxZoom: 20,
       maxNativeZoom: 18,
       attribution: 'Tiles &copy; Esri — Source: Esri, Maxar, Earthstar Geographics'
     }).addTo(map);
 
-    const layerContainers = L.layerGroup().addTo(map);
-    const layerBottlenecks = L.layerGroup().addTo(map);
-    const layerGrid = L.layerGroup().addTo(map);
-    const layerBoundary = L.layerGroup().addTo(map);
+    const layerContainers = leaflet.layerGroup().addTo(map);
+    const layerBottlenecks = leaflet.layerGroup().addTo(map);
+    const layerGrid = leaflet.layerGroup().addTo(map);
+    const layerBoundary = leaflet.layerGroup().addTo(map);
 
     // Draw Demonstration pilot boundary & 4 × 4 reference grid (zone labels anchored cleanly in top-left corners)
     function buildStaticLayers() {
       layerBoundary.clearLayers();
-      L.rectangle(PILOT_BOUNDS, {
+      leaflet.rectangle(PILOT_BOUNDS, {
         color: '#a855f7',
         weight: 2.5,
         dashArray: '8, 6',
@@ -577,16 +618,16 @@
           const cellEast = lngMin + (c + 1) * lngStep;
           const label = `${rows[r]}-${cols[c]}`;
 
-          L.rectangle([[cellSouth, cellWest], [cellNorth, cellEast]], {
+          leaflet.rectangle([[cellSouth, cellWest], [cellNorth, cellEast]], {
             color: 'rgba(255,255,255,0.32)',
             weight: 1,
             fillOpacity: 0
           }).addTo(layerGrid);
 
-          L.marker([cellNorth - latStep * 0.06, cellWest + lngStep * 0.05], {
+          leaflet.marker([cellNorth - latStep * 0.06, cellWest + lngStep * 0.05], {
             interactive: false,
             zIndexOffset: 500,
-            icon: L.divIcon({
+            icon: leaflet.divIcon({
               className: '',
               html: `<span class="zone-label">${label}</span>`,
               iconSize: [34, 16],
@@ -613,8 +654,8 @@
           : (isCleared(item) ? '2px dashed #e2e8f0' : '2px solid #ffffff');
         const num = item.pin_id.split('-')[1] || item.pin_id;
 
-        const marker = L.marker([item.lat, item.lng], {
-          icon: L.divIcon({
+        const marker = leaflet.marker([item.lat, item.lng], {
+          icon: leaflet.divIcon({
             className: '',
             html: `<div class="custom-pin" style="width:26px;height:26px;background:${baseBg};border:${borderStyle};">${isCleared(item) ? '✓' : esc(num)}</div>`,
             iconSize: [26, 26],
@@ -636,7 +677,7 @@
       bottlenecks.forEach(b => {
         const isSelected = state.selectedType === 'bottleneck' && state.selectedId === b.bottleneck_id;
         const color = b.cleared ? '#34d399' : (b.severity === 'High' ? '#f43f5e' : '#38bdf8');
-        const poly = L.polygon(b.coords, {
+        const poly = leaflet.polygon(b.coords, {
           color: isSelected ? '#ffffff' : color,
           weight: isSelected ? 3 : 2,
           fillColor: color,
@@ -688,10 +729,90 @@
     }
     function dateFields(item,prefix) {
       const input=(key,label)=>`<label class="block text-[11px] text-slate-700">${label}<input id="${prefix}-${key}" type="date" value="${esc(item[key]||'')}" class="block w-full bg-white border border-slate-300 rounded-md px-2 py-1 text-slate-900"></label>`;
-      return `<div class="space-y-2"><label class="block text-[11px] text-slate-700">Access classification<select id="${prefix}-access_tier" class="block w-full bg-white border border-slate-300 rounded-md px-2 py-1 text-slate-900">${Canalytics.ACCESS.map(v=>`<option ${item.access_tier===v?'selected':''}>${v}</option>`).join('')}</select></label><label class="block text-[11px] text-slate-700">First check result (for detection metric)<select id="${prefix}-initial_water_present" class="block w-full bg-white border border-slate-300 rounded-md px-2 py-1 text-slate-900">${['Pending','Yes','No','Inaccessible'].map(v=>`<option ${item.initial_water_present===v?'selected':''}>${v}</option>`).join('')}</select></label>${input('detected_at','Detection date')}${input('inspected_at','First inspection date')}${input('cleared_at','Verified completion date (optional)')}</div>`;
+      return `<div class="space-y-2"><label class="block text-[11px] text-slate-700">Access classification<select id="${prefix}-access_tier" class="block w-full bg-white border border-slate-300 rounded-md px-2 py-1 text-slate-900">${Canalytics.ACCESS.map(v=>`<option value="${v}" ${item.access_tier===v?'selected':''}>${v}</option>`).join('')}</select></label><label class="block text-[11px] text-slate-700">First check result (for detection metric)<select id="${prefix}-initial_water_present" class="block w-full bg-white border border-slate-300 rounded-md px-2 py-1 text-slate-900">${['Pending','Yes','No','Inaccessible'].map(v=>`<option value="${v}" ${item.initial_water_present===v?'selected':''}>${v}</option>`).join('')}</select></label>${input('detected_at','Detection date')}${input('inspected_at','First inspection date')}${input('cleared_at','Verified completion date (optional)')}</div>`;
     }
     function bindDates(item,prefix) {
       ['access_tier','initial_water_present','detected_at','inspected_at','cleared_at'].forEach(key=>document.getElementById(prefix+'-'+key).addEventListener('change',e=>updateField(item,key,e.target.value)));
+    }
+
+    function priorityTag(item) {
+      const value=Canalytics.priority(item);
+      return `<span class="priority-tag priority-${value.toLowerCase()}">${value}</span>`;
+    }
+    function recordTools(item,prefix) {
+      const [lat,lng]=Canalytics.targetPoint(item);
+      const photos=item.evidence||[];
+      return `<section class="record-form field-tools">
+        <h3>Field assignment</h3>
+        <p>${priorityTag(item)} <span class="field-muted">Operational priority, not disease risk</span></p>
+        <label>Volunteer team<input id="${prefix}-team" maxlength="80" value="${esc(item.assigned_team||'')}" placeholder="Team code"></label>
+        <label>Due date<input id="${prefix}-due" type="date" value="${esc(item.due_date||'')}"></label>
+        <button id="${prefix}-save-task" class="toolbar-btn" type="button">Save assignment</button>
+        <h3>GPS guidance</h3>
+        <p>${lat.toFixed(6)}, ${lng.toFixed(6)}</p>
+        <button type="button" id="${prefix}-gps" class="toolbar-btn">Measure from my location</button>
+        <p id="${prefix}-gps-result" role="status" class="field-muted">Location is requested only when tapped; straight-line guidance, not a safe route.</p>
+        <a class="field-link" href="https://www.google.com/maps/dir/?api=1&amp;destination=${lat},${lng}&amp;travelmode=walking" target="_blank" rel="noopener noreferrer">Open walking directions (external)</a>
+        <p class="field-muted">Stay on public ground; do not climb roofs, enter canals or trespass. Map destination is a survey site, not an access point.</p>
+        <h3>Photo evidence (${photos.length}/3)</h3>
+        <p class="field-muted">Avoid faces, addresses and identifying details. Photos remain on this device unless exported. Uploaded evidence is not independently verified.</p>
+        ${photos.map((p,i)=>`<figure class="evidence-photo"><img src="${esc(p.data_url)}" alt="Field evidence"><figcaption>${esc(p.stage)} · ${esc(p.captured_at||'Date not recorded')}<br><span data-no-translate>${esc(p.caption)}</span></figcaption><button type="button" class="toolbar-btn" id="${prefix}-remove-${i}">Remove photo</button></figure>`).join('')}
+        ${photos.length<3?`<label>Evidence stage<select id="${prefix}-stage"><option value="Inspection">Inspection</option><option value="Before">Before</option><option value="After">After</option></select></label>
+        <label>Photo date<input type="date" id="${prefix}-photo-date" value="${Canalytics.today()}"></label>
+        <label>Caption<input id="${prefix}-caption" maxlength="200"></label>
+        <label>Add photo<input type="file" id="${prefix}-photo" accept="image/jpeg,image/png,image/webp"></label>`:''}
+      </section>`;
+    }
+    async function compressedPhoto(file) {
+      if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>15*1024*1024) throw new Error('Choose a JPEG, PNG or WebP under 15 MB');
+      const url=URL.createObjectURL(file);
+      try {
+        const img=new Image(); img.src=url; await img.decode();
+        if(!img.naturalWidth||!img.naturalHeight||img.naturalWidth*img.naturalHeight>60000000) throw new Error('Image dimensions exceed limit');
+        const canvas=document.createElement('canvas'),scale=Math.min(1,900/Math.max(img.naturalWidth,img.naturalHeight));
+        canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));
+        const ctx=canvas.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);
+        for(let quality of [.8,.6,.4,.25]) {
+          const data=canvas.toDataURL('image/jpeg',quality);
+          if(data.length<=Canalytics.MAX_PHOTO) return data;
+        }
+        throw new Error('Photo too detailed; resize it before attaching');
+      } finally { URL.revokeObjectURL(url); }
+    }
+    function bindRecordTools(item,prefix) {
+      const el=s=>document.getElementById(prefix+'-'+s), scenario=state.scenarios[state.mode];
+      el('save-task').addEventListener('click',()=>{
+        try { const task=Canalytics.taskFields({...item,assigned_team:el('team').value,due_date:el('due').value});Object.assign(item,task);renderAll();showToast('Assignment saved'); }
+        catch(err){showToast(err.message);}
+      });
+      el('gps').addEventListener('click',()=>{
+        const result=el('gps-result');
+        if(!window.navigator?.geolocation){result.textContent='GPS unavailable; use a secure HTTPS page or supported device.';return;}
+        result.textContent='Requesting device location…';
+        window.navigator.geolocation.getCurrentPosition(pos=>{
+          const {latitude,longitude,accuracy}=pos.coords;
+          const nav=Canalytics.navigation([latitude,longitude],Canalytics.targetPoint(item));
+          result.textContent=`${Math.round(nav.distance)} m straight-line · bearing ${Math.round(nav.bearing)%360}° true · GPS accuracy ±${Math.round(accuracy)} m`;
+        },()=>{result.textContent='Location unavailable or permission denied.';},{enableHighAccuracy:true,timeout:15000,maximumAge:0});
+      });
+      (item.evidence||[]).forEach((p,i)=>el('remove-'+i).addEventListener('click',()=>{
+        if(!window.confirm('Remove this evidence photo?'))return;
+        item.evidence=item.evidence.filter(x=>x.id!==p.id);renderAll();
+      }));
+      if((item.evidence||[]).length<3) el('photo').addEventListener('change',async e=>{
+        const file=e.target.files[0];if(!file)return;
+        const caption=el('caption').value,stage=el('stage').value,captured_at=el('photo-date').value;
+        e.target.value='';
+        try {
+          const data_url=await compressedPhoto(file);
+          if(scenario!==state.scenarios[state.mode]||![...scenario.containers,...scenario.bottlenecks].includes(item)) throw new Error('Record or flight changed; photo cancelled');
+          const evidence=[...(item.evidence||[]),{id:'P'+Date.now().toString(36)+Math.random().toString(36).slice(2,8),data_url,caption,stage,captured_at}];
+          const task=Canalytics.taskFields({...item,evidence});
+          const size=Canalytics.evidenceSize(Object.values(state.scenarios))+data_url.length;
+          if(size>Canalytics.MAX_EVIDENCE)throw new Error('Evidence capacity reached; export and remove unused photos');
+          Object.assign(item,task);renderAll();showToast('Photo attached');
+        } catch(err){showToast(err.message);}
+      });
     }
 
     // --- Inspector / List Renderer ---
@@ -727,7 +848,7 @@
               <div>Confidence: <strong class="text-slate-800">${esc(item.confidence)}</strong></div>
               <div>Coords: <strong class="text-slate-800">${item.lat.toFixed(5)}, ${item.lng.toFixed(5)}</strong></div>
             </div>
-            <p class="text-[11px] text-slate-700 leading-relaxed">${esc(item.notes)}</p>
+            <p class="text-[11px] text-slate-700 leading-relaxed" data-no-translate>${esc(item.notes)}</p>
           </div>
 
           <div class="record-form space-y-3">
@@ -770,6 +891,7 @@
               <span class="text-xs text-slate-800 font-medium">4. Verified completed intervention (dates determine 7-day metric)</span>
             </label>
           </div>
+          ${recordTools(item,'desk')}
         `;
 
         document.getElementById('field-water').addEventListener('change', e => updateField(item,'water_present',e.target.value));
@@ -777,6 +899,7 @@
         document.getElementById('field-action').addEventListener('change', e => updateField(item,'action_taken',e.target.value));
         document.getElementById('field-cleared').addEventListener('change', e => updateField(item,'cleared',e.target.checked));
         bindDates(item,'field');
+        bindRecordTools(item,'desk');
         return;
       }
 
@@ -793,7 +916,7 @@
               <span class="font-semibold text-slate-900 text-sm">${b.area_m2} m² Polygon Footprint</span>
               <span class="px-2 py-0.5 rounded ${b.severity === 'High' ? 'bg-rose-50 text-rose-800' : 'bg-sky-50 text-sky-800'} font-semibold">${esc(b.severity)} Severity</span>
             </div>
-            <p class="text-[11px] text-slate-700 leading-relaxed">${esc(b.notes)}</p>
+            <p class="text-[11px] text-slate-700 leading-relaxed" data-no-translate>${esc(b.notes)}</p>
             <div class="pt-2 border-t border-slate-200">
               <label class="flex items-center gap-2 cursor-pointer">
                 <input id="field-canal-cleared" type="checkbox" ${b.cleared ? 'checked' : ''} class="rounded border-slate-400 bg-slate-100 text-emerald-500" />
@@ -801,8 +924,10 @@
               </label>
             </div>
           </div>
+          ${recordTools(b,'desk')}
         `;
 
+        bindRecordTools(b,'desk');
         document.getElementById('field-canal-cleared').addEventListener('change', e => {
           b.cleared = e.target.checked;
           renderAll();
@@ -814,8 +939,8 @@
       titleEl.textContent = `Hotspots (${containers.length + bottlenecks.length})`;
       backBtn.classList.add('hidden');
 
-      let html = '<div class="queue-group">Suspect containers</div>';
-      containers.forEach(c => {
+      let html = '<div class="queue-group">Suspect containers · priority order</div>';
+      Canalytics.rank(containers).forEach(c => {
         const dot = isCleared(c) ? 'bg-slate-400 border border-dashed border-white' : (c.access_tier === 'Ground_Accessible' ? 'bg-emerald-500' : 'bg-amber-500');
         const flightBadge = c.flight_tag && c.flight_tag !== 'Baseline'
           ? `<span class="text-[9px] px-1 py-0.5 rounded ${c.flight_tag.startsWith('New') ? 'bg-sky-50 text-sky-800' : c.flight_tag === 'Recurring' ? 'bg-rose-50 text-rose-800' : 'bg-slate-100 text-slate-600'}">${esc(c.flight_tag)}</span>`
@@ -827,9 +952,9 @@
                 <span class="w-2.5 h-2.5 rounded-full ${dot} shrink-0"></span>
                 <span class="font-semibold text-slate-800">${esc(c.pin_id)}</span>
                 <span class="text-slate-500 text-[10px]">${esc(c.zone_id)}</span>
-                ${flightBadge}
+                ${flightBadge} ${priorityTag(c)}
               </div>
-              <div class="text-[11px] text-slate-600 truncate">${esc(c.habitat_type.replace(/_/g, ' '))}</div>
+              <div class="text-[11px] text-slate-600 truncate">${esc(c.habitat_type.replace(/_/g, ' '))}</div><div data-no-translate class="field-muted">${esc(c.assigned_team||'')} ${esc(c.due_date||'')}</div>
             </div>
             <span class="text-[10px] px-1.5 py-0.5 rounded shrink-0 ${isCleared(c) ? 'bg-slate-200 text-slate-800' : 'bg-slate-100 text-amber-800'}">
               ${isCleared(c) ? '✓ Cleared' : c.water_present === 'Pending' ? 'Unchecked' : 'Active'}
@@ -839,7 +964,7 @@
       });
 
       html += '<div class="queue-group">Canal waste</div>';
-      bottlenecks.forEach(b => {
+      Canalytics.rank(bottlenecks).forEach(b => {
         const sevDot = b.cleared ? 'bg-emerald-400' : (b.severity === 'High' ? 'bg-rose-500' : 'bg-sky-400');
         html += `
           <button type="button" data-select-type="bottleneck" data-select-id="${esc(b.bottleneck_id)}" class="queue-row">
@@ -848,7 +973,7 @@
                 <span class="w-2.5 h-2.5 rounded-sm ${sevDot} shrink-0"></span>
                 <span class="font-semibold text-sky-800">${esc(b.bottleneck_id)} • ${b.area_m2} m²</span>
               </div>
-              <div class="text-[11px] text-slate-600">${esc(b.severity)} Severity</div>
+              <div class="text-[11px] text-slate-600">${priorityTag(b)} ${esc(b.severity)} Severity</div><div data-no-translate class="field-muted">${esc(b.assigned_team||'')} ${esc(b.due_date||'')}</div>
             </div>
             <span class="text-[10px] px-1.5 py-0.5 rounded ${b.cleared ? 'bg-emerald-50 text-emerald-800' : 'bg-rose-50 text-rose-800'}">
               ${b.cleared ? 'Cleared' : 'Blocked'}
@@ -874,7 +999,8 @@
       });
     }
 
-    function renderMobileUI() {
+    function renderMobileUI() { renderMobileContent();translateUI(); }
+    function renderMobileContent() {
       const containers = currentContainers();
       const modalEl = document.getElementById('modal-mobile');
       const bodyEl = document.getElementById('mobile-body');
@@ -884,12 +1010,13 @@
       const subEl = document.getElementById('mob-subtitle');
       if (!bodyEl || !progEl) return;
 
-      const bi = state.mobileBilingual;
-      if (langBtn) langBtn.textContent = bi ? 'EN + ไทย' : 'EN Only';
+      const bi = state.uiLang!=='th' && state.mobileBilingual;
+      if (langBtn) {langBtn.textContent = state.uiLang==='th'?'ไทย':bi?'EN + ไทย':'EN Only';langBtn.disabled=state.uiLang==='th';}
       if (subEl) subEl.textContent = bi ? 'อสม. / OrSorMor Volunteer Pin Package' : 'Mobile GPS Pin Package • OrSorMor / Volunteer';
 
-      const clearedCount = containers.filter(c => isCleared(c)).length;
-      progEl.textContent = bi ? `${clearedCount}/${containers.length} กำจัดแล้ว • Cleared` : `${clearedCount}/${containers.length} Cleared`;
+      const clearedCount = containers.filter(c => isCleared(c)).length + currentBottlenecks().filter(b=>b.cleared).length;
+      const totalCount=containers.length+currentBottlenecks().length;
+      progEl.textContent = bi ? `${clearedCount}/${totalCount} กำจัดแล้ว • Cleared` : `${clearedCount}/${totalCount} Cleared`;
 
       ['all', 'ground', 'pending'].forEach(f => {
         const btn = document.getElementById(`mob-filter-${f}`);
@@ -900,6 +1027,15 @@
         }
       });
 
+      if (state.mobileSelectedId && state.mobileSelectedId.startsWith('canal:')) {
+        const b=currentBottlenecks().find(x=>'canal:'+x.bottleneck_id===state.mobileSelectedId);
+        if(!b){state.mobileSelectedId=null;return renderMobileUI();}
+        backBtn.classList.remove('hidden');
+        bodyEl.innerHTML=`<div class="record-form"><h3>${esc(b.bottleneck_id)}</h3><p data-no-translate>${esc(b.notes)}</p><label><input id="mob-canal-complete" type="checkbox" ${b.cleared?'checked':''}> Mark canal cleared</label></div>${recordTools(b,'mob-tools')}`;
+        bindRecordTools(b,'mob-tools');
+        document.getElementById('mob-canal-complete').addEventListener('change',e=>{b.cleared=e.target.checked; renderAll();});
+        return;
+      }
       if (state.mobileSelectedId) {
         const item = containers.find(c => c.pin_id === state.mobileSelectedId);
         if (!item) { state.mobileSelectedId = null; return renderMobileUI(); }
@@ -915,7 +1051,7 @@
             <div class="text-xs font-semibold text-sky-800">${esc(item.habitat_type.replace(/_/g, ' '))}</div>
             <div class="text-[11px] text-slate-600">GPS: ${item.lat.toFixed(5)}, ${item.lng.toFixed(5)} • Confidence: ${esc(item.confidence)}</div>
             ${isRoof ? `<div class="p-2 rounded-md bg-amber-50 border border-amber-200 text-[11px] text-amber-900 font-medium">${bi ? 'คำเตือนความปลอดภัย: บนหลังคา — ห้ามปีน (DO NOT CLIMB) แจ้งเจ้าของบ้านหรือส่งต่อสำนักงานเขต' : 'Safety Rule: Elevated or Unknown Access — DO NOT CLIMB. Contact household or escalate to Khet.'}</div>` : ''}
-            <p class="text-[11px] text-slate-700 leading-relaxed">${esc(item.notes)}</p>
+            <p class="text-[11px] text-slate-700 leading-relaxed" data-no-translate>${esc(item.notes)}</p>
             <button id="mob-btn-locate" type="button" class="w-full py-1.5 rounded-md bg-slate-100 hover:bg-slate-200 text-sky-800 text-[11px] font-semibold border border-slate-300">
               ${bi ? 'ดูตำแหน่งบนแผนที่ / Locate Pin on Main Map' : 'Locate Pin on Main Map'}
             </button>
@@ -944,8 +1080,10 @@
               ${isCleared(item) ? (bi ? '✓ บันทึกกำจัดแล้ว (แตะเพื่อยกเลิก) / Cleared' : '✓ Logged as Cleared (Tap to Undo)') : (bi ? 'บันทึกว่ากำจัดแล้ว / Mark Pin Cleared ✓' : 'Mark Pin Cleared ✓')}
             </button>
           </div>
+          ${recordTools(item,'mob-tools')}
         `;
 
+        bindRecordTools(item,'mob-tools');
         document.getElementById('mob-btn-locate').addEventListener('click', () => {
           state.selectedType = 'container';
           state.selectedId = item.pin_id;
@@ -965,13 +1103,14 @@
       }
 
       backBtn.classList.add('hidden');
-      const filtered = containers.filter(c => {
+      const filtered = Canalytics.rank(containers).filter(c => {
         if (state.mobileFilter === 'ground') return c.access_tier === 'Ground_Accessible';
         if (state.mobileFilter === 'pending') return !isCleared(c);
         return true;
       });
 
-      if (!filtered.length) {
+      const canals=state.mobileFilter==='ground'?[]:Canalytics.rank(currentBottlenecks()).filter(b=>state.mobileFilter!=='pending'||!b.cleared);
+      if (!filtered.length&&!canals.length) {
         bodyEl.innerHTML = '<div class="text-center py-8 text-slate-600">All pins in this filter are cleared!</div>';
         return;
       }
@@ -986,9 +1125,9 @@
               <div class="flex items-center gap-1.5 mb-0.5 flex-wrap">
                 <span class="font-semibold text-slate-900">${esc(c.pin_id)}</span>
                 <span class="text-[10px] text-slate-600">Zone ${esc(c.zone_id)}</span>
-                ${badge}
+                ${badge} ${priorityTag(c)}
               </div>
-              <div class="text-[11px] text-slate-700 truncate">${esc(c.habitat_type.replace(/_/g, ' '))}</div>
+              <div class="text-[11px] text-slate-700 truncate">${esc(c.habitat_type.replace(/_/g, ' '))}</div><div data-no-translate class="field-muted">${esc(c.assigned_team||'')} ${esc(c.due_date||'')}</div>
             </div>
             <span class="text-[10px] font-bold px-2 py-1 rounded-md shrink-0 ${isCleared(c) ? 'bg-slate-200 text-slate-800' : 'bg-slate-100 text-emerald-800'}">
               ${isCleared(c) ? '✓ Done' : (bi ? 'ตรวจ ›' : 'Inspect ›')}
@@ -997,6 +1136,7 @@
         `;
       }).join('');
 
+      bodyEl.innerHTML+=canals.length?'<div class="queue-group">Canal waste</div>'+canals.map(b=>`<button class="queue-row" type="button" data-mob-pin="canal:${esc(b.bottleneck_id)}"><span>${esc(b.bottleneck_id)} · ${b.area_m2} m² <span data-no-translate>${esc(b.assigned_team||'')}</span></span>${priorityTag(b)}</button>`).join(''):'';
       bodyEl.querySelectorAll('[data-mob-pin]').forEach(btn => {
         btn.addEventListener('click', () => {
           state.mobileSelectedId = btn.dataset.mobPin;
@@ -1011,6 +1151,7 @@
       renderInspector();
       renderMobileUI();
       persist();
+      translateUI();
     }
 
     // --- Built-in Schematic Overlay Overlay (zero external 1.5 GB download) ---
@@ -1078,7 +1219,7 @@
     let toastTimer = null;
     function showToast(msg) {
       const el = document.getElementById('toast');
-      el.textContent = msg;
+      el.textContent = state.uiLang==='th'?thaiText(msg):msg;
       el.classList.remove('hidden');
       if (toastTimer) clearTimeout(toastTimer);
       toastTimer = setTimeout(() => el.classList.add('hidden'), 3200);
@@ -1128,7 +1269,7 @@
 
     document.getElementById('btn-reset-demo').addEventListener('click', () => {
       if(!window.confirm('Reset BOTH flights to simulated defaults and erase local saved field data? Export a backup first.')) return;
-      state.saveImported=false; document.getElementById('save-imported').checked=false;
+      state.saveImported=false; state.saveEvidence=false; document.getElementById('save-imported').checked=false; document.getElementById('save-evidence').checked=false;
       if(state.dropPinMode) document.getElementById('btn-drop-pin').click();
       document.getElementById('btn-clear-overlay').click();
       try{localStorage.removeItem(STORAGE_KEY);}catch(err){}
@@ -1222,6 +1363,7 @@
           const parsed=JSON.parse(ev.target.result);
           if (parsed.canalytics?.flight && parsed.canalytics.flight!==state.mode) throw new Error('GeoJSON belongs to another flight');
           const imported = parseGeoJSON(parsed);
+          if(Canalytics.evidenceSize([imported,state.scenarios[state.mode==='baseline'?'post30':'baseline']])>Canalytics.MAX_EVIDENCE)throw new Error('Evidence capacity reached');
           if (!imported.containers.length && !imported.bottlenecks.length) throw new Error('GeoJSON has no usable features');
           if (!window.confirm('Replace both layers in the active flight with this imported dataset? Export existing work first.')) return;
           document.getElementById('btn-clear-overlay').click();
@@ -1251,7 +1393,7 @@
     document.getElementById('btn-sample-ortho').addEventListener('click', () => {
       if(state.scenarios[state.mode].source!=='simulation') { showToast('Schematic overlay is only available with simulated data'); return; }
       if (state.customOverlayLayer) map.removeLayer(state.customOverlayLayer);
-      state.customOverlayLayer = L.imageOverlay(generateResolutionStandInDataURL(), PILOT_BOUNDS, {
+      state.customOverlayLayer = leaflet.imageOverlay(generateResolutionStandInDataURL(), PILOT_BOUNDS, {
         opacity: state.overlayOpacity
       }).addTo(map);
       document.getElementById('overlay-status').textContent = 'Loaded built-in schematic overlay (not real imagery or measured resolution) (simulated)';
@@ -1274,7 +1416,7 @@
       reader.onerror=()=>showToast('Could not read image');
       reader.onload = ev => {
         if(mode!==state.mode) { showToast('Flight changed; imagery load cancelled'); return; }
-        const candidate = L.imageOverlay(ev.target.result, extent, {opacity:state.overlayOpacity});
+        const candidate = leaflet.imageOverlay(ev.target.result, extent, {opacity:state.overlayOpacity});
         candidate.on('error',()=>{ map.removeLayer(candidate); if(state.customOverlayLayer===candidate) state.customOverlayLayer=null; document.getElementById('overlay-status').textContent='Image failed to load'; });
         if (state.customOverlayLayer) map.removeLayer(state.customOverlayLayer);
         state.customOverlayLayer=candidate.addTo(map);
@@ -1293,7 +1435,7 @@
         return;
       }
       if (state.customOverlayLayer) map.removeLayer(state.customOverlayLayer);
-      state.customOverlayLayer = L.tileLayer(url, {
+      state.customOverlayLayer = leaflet.tileLayer(url, {
         maxZoom: 20,
         tms: document.getElementById('input-tile-scheme').value === 'tms',
         bounds: PILOT_BOUNDS,
@@ -1341,7 +1483,7 @@
             action_taken: c.action_taken,
             cleared_7d: withinSevenDays(c),
             detected_at:c.detected_at, inspected_at:c.inspected_at, cleared_at:c.cleared_at, initial_water_present:c.initial_water_present,
-            notes: c.notes
+            notes: c.notes, assigned_team:c.assigned_team||'', due_date:c.due_date||''
           },
           geometry: { type: 'Point', coordinates: [c.lng, c.lat] }
         })),
@@ -1354,7 +1496,7 @@
             area_m2: b.area_m2,
             severity: b.severity,
             cleared: b.cleared,
-            notes: b.notes
+            notes: b.notes, assigned_team:b.assigned_team||'', due_date:b.due_date||''
           },
           geometry: {
             type: 'Polygon',
@@ -1369,10 +1511,10 @@
 
     document.getElementById('btn-export-csv').addEventListener('click', () => {
       if(state.scenarios[state.mode].source==='imported' && !window.confirm('This CSV can contain sensitive notes. Share only with authorized field staff. Continue?')) return;
-      const header = 'pin_id,zone_id,habitat_type,access_tier,confidence,water_present,larvae_confirmed,action_taken,cleared_7d,detected_at,inspected_at,cleared_at,initial_water_present,notes,dataset_source,flight';
+      const header = 'pin_id,zone_id,habitat_type,access_tier,confidence,water_present,larvae_confirmed,action_taken,cleared_7d,detected_at,inspected_at,cleared_at,initial_water_present,notes,dataset_source,flight,assigned_team,due_date';
       const rows = currentContainers().map(c => [
         c.pin_id, c.zone_id, c.habitat_type, c.access_tier, c.confidence,
-        c.water_present, c.larvae_confirmed, c.action_taken, withinSevenDays(c), c.detected_at, c.inspected_at, c.cleared_at, c.initial_water_present, c.notes || '',state.scenarios[state.mode].source,state.mode
+        c.water_present, c.larvae_confirmed, c.action_taken, withinSevenDays(c), c.detected_at, c.inspected_at, c.cleared_at, c.initial_water_present, c.notes || '',state.scenarios[state.mode].source,state.mode,c.assigned_team||'',c.due_date||''
       ].map(csvCell).join(','));
       triggerDownload('canalytics_ground_log.csv', [header, ...rows].join('\n'), 'text/csv');
       showToast('Exported canalytics_ground_log.csv');
@@ -1381,7 +1523,31 @@
     document.getElementById('save-imported').addEventListener('change',e=>{
       if(e.target.checked&&!window.confirm('Save imported data in this browser without encryption? Anyone with access to this browser profile may be able to read it.')) { e.target.checked=false; return; }
       state.saveImported=e.target.checked;
-      persist();
+      persist();translateUI();
+    });
+    document.getElementById('save-evidence').addEventListener('change',e=>{
+      if(e.target.checked&&!window.confirm('Save photos here without encryption?')){e.target.checked=false;return;}
+      state.saveEvidence=e.target.checked;persist();translateUI();
+    });
+    document.getElementById('btn-export-evidence').addEventListener('click',()=>{
+      if(!window.confirm('Photo export contains photos and exact site geometry. Share only with authorized staff. Continue?'))return;
+      triggerDownload('canalytics_evidence_'+state.mode+'.json',JSON.stringify(Canalytics.photoPackage(state.scenarios[state.mode],state.mode)),'application/json');
+    });
+    document.getElementById('input-evidence').addEventListener('change',e=>{
+      const file=e.target.files[0]; e.target.value=''; if(!file)return;
+      if(file.size>4*1024*1024){showToast('Photo package exceeds 4 MB');return;}
+      const mode=state.mode,scenario=state.scenarios[mode],reader=new FileReader();
+      reader.onerror=()=>showToast('Could not read photo package');
+      reader.onload=ev=>{
+        try{
+          if(mode!==state.mode||scenario!==state.scenarios[mode])throw new Error('Flight changed; import cancelled');
+          const next=Canalytics.importPhotos(JSON.parse(ev.target.result),scenario,mode);
+          if(Canalytics.evidenceSize([next,state.scenarios[mode==='baseline'?'post30':'baseline']])>Canalytics.MAX_EVIDENCE)throw new Error('Evidence capacity reached');
+          if(!window.confirm('Replace evidence for matching records? Export current photos first.'))return;
+          state.scenarios[mode]=next;renderAll();showToast('Photo package imported');
+        }catch(err){showToast(err.message);}
+      };
+      reader.readAsText(file);
     });
     window.addEventListener('beforeunload',e=>{
       if(state.unsavedImported) { e.preventDefault(); e.returnValue=''; }
@@ -1434,6 +1600,167 @@
     document.getElementById('mob-filter-all').addEventListener('click', () => { state.mobileFilter = 'all'; state.mobileSelectedId = null; renderMobileUI(); });
     document.getElementById('mob-filter-ground').addEventListener('click', () => { state.mobileFilter = 'ground'; state.mobileSelectedId = null; renderMobileUI(); });
     document.getElementById('mob-filter-pending').addEventListener('click', () => { state.mobileFilter = 'pending'; state.mobileSelectedId = null; renderMobileUI(); });
+
+    // Local image comparison is explicitly user-aligned; no external imagery or registration.
+    const compareModal=document.getElementById('modal-compare'), compareImages=[null,null], compareSerial=[0,0];
+    function refreshComparison() {
+      const [a,b]=compareImages, view=document.getElementById('comparison-view'),status=document.getElementById('comparison-status');
+      const aligned=document.getElementById('compare-aligned').checked;
+      const ratioOK=a&&b&&Math.abs((a.w/a.h)/(b.w/b.h)-1)<=.01;
+      const ready=!!(a&&b&&aligned&&ratioOK);
+      view.classList.toggle?.('hidden',!ready);
+      document.getElementById('compare-reveal').disabled=!ready;
+      status.textContent=!a||!b?'Choose both images.':!ratioOK?'Image aspect ratios differ; export aligned images of the same extent.':!aligned?'Confirm the images share the same extent and orientation.':'Drag the slider to reveal the follow-up image.';
+      if(ready){
+        view.style.aspectRatio=a.w+'/'+a.h;
+        document.getElementById('comparison-before').src=a.url;document.getElementById('comparison-after').src=b.url;
+      }
+      translateUI();
+    }
+    function clearComparison(){
+      for(let i=0;i<2;i++){
+        compareSerial[i]++;
+        if(compareImages[i])URL.revokeObjectURL(compareImages[i].url);
+        compareImages[i]=null;document.getElementById('compare-file-'+i).value='';
+      }
+      document.getElementById('comparison-before').removeAttribute?.('src');
+      document.getElementById('comparison-after').removeAttribute?.('src');
+      document.getElementById('compare-aligned').checked=false;
+      document.getElementById('compare-reveal').value=50;
+      document.getElementById('compare-reveal-value').textContent='50%';
+      document.getElementById('comparison-after').style.clipPath='inset(0 50% 0 0)';
+      refreshComparison();
+    }
+    [0,1].forEach(i=>document.getElementById('compare-file-'+i).addEventListener('change',async e=>{
+      const file=e.target.files[0]; if(!file)return;
+      const serial=++compareSerial[i];
+      if(compareImages[i]) URL.revokeObjectURL(compareImages[i].url);
+      compareImages[i]=null;document.getElementById('compare-aligned').checked=false;refreshComparison();
+      if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>25*1024*1024){showToast('Choose JPEG, PNG or WebP under 25 MB');return;}
+      const url=URL.createObjectURL(file);
+      try {
+        const image=new Image();image.src=url;await image.decode();
+        if(image.naturalWidth*image.naturalHeight>60000000||!image.naturalWidth||!image.naturalHeight)throw new Error('Image dimensions exceed limit');
+        if(serial!==compareSerial[i]){URL.revokeObjectURL(url);return;}
+        compareImages[i]={url,w:image.naturalWidth,h:image.naturalHeight};refreshComparison();
+      }catch(err){URL.revokeObjectURL(url);showToast('Image could not be decoded or is too large');}
+    }));
+    document.getElementById('compare-aligned').addEventListener('change',refreshComparison);
+    document.getElementById('compare-reveal').addEventListener('input',e=>{
+      document.getElementById('comparison-after').style.clipPath='inset(0 '+(100-Number(e.target.value))+'% 0 0)';
+      document.getElementById('compare-reveal-value').textContent=e.target.value+'%';
+    });
+    document.getElementById('btn-compare').addEventListener('click',()=>{compareModal.classList.remove('hidden');refreshComparison();});
+    document.getElementById('btn-close-compare').addEventListener('click',()=>{compareModal.classList.add('hidden');clearComparison();});
+    compareModal.addEventListener('click',e=>{if(e.target===compareModal)document.getElementById('btn-close-compare').click();});
+    window.addEventListener('keydown',e=>{if(e.key==='Escape'&&!compareModal.classList.contains?.('hidden'))document.getElementById('btn-close-compare').click();});
+
+    function printableReport() {
+      const scenario=state.scenarios[state.mode],stats=kpis(scenario,state.scenarios.baseline,state.mode);
+      const all=Canalytics.rank([...scenario.containers,...scenario.bottlenecks]);
+      const completed=all.filter(item=>Canalytics.priority(item)==='Completed').length;
+      const photoCount=all.reduce((n,x)=>n+(x.evidence?.length||0),0);
+      const ratio=(n,d)=>d?n+'/'+d+' ('+Math.round(n/d*100)+'%)':'N/A (0 denominator)';
+      return `<h1>Canalytics — Survey report</h1>
+        <p>Khlong Phra Khanong, Bangkok · ${state.mode==='baseline'?'Flight 1 / Baseline':'Flight 2 / Day 30'} · ${Canalytics.today()}</p>
+        <p><strong>${scenario.source==='simulation'?'Simulation — not field results':'Imported — not independently verified'}</strong></p>
+        <table><tbody>
+        <tr><th>First-check flagged sites confirmed wet</th><td>${ratio(stats.detectedWet,stats.verified)}</td></tr>
+        <tr><th>Baseline wet sites verified within 7 days</th><td>${stats.comparable?ratio(stats.completed,stats.cohort):'Not comparable'}</td></tr>
+        <tr><th>Larvae positive among tested wet pins</th><td>${ratio(stats.positive,stats.tested)} · ${stats.wetNow-stats.tested} untested</td></tr>
+        <tr><th>Canal footprint cleared</th><td>${stats.canalCleared.toFixed(1)} / ${stats.canalTotal.toFixed(1)} m²</td></tr>
+        <tr><th>Completed tasks</th><td>${completed}/${all.length}</td></tr>
+        <tr><th>Assigned tasks</th><td>${all.filter(x=>x.assigned_team).length}/${all.length}</td></tr>
+        <tr><th>Attached photos</th><td>${photoCount}</td></tr>
+        </tbody></table>
+        <h2>Priority inventory</h2><table><thead><tr><th>Site ID</th><th>Type</th><th>Priority</th><th>Assigned</th><th>Photos</th></tr></thead>
+        <tbody>${all.map(x=>`<tr><td data-no-translate>${esc(x.pin_id||x.bottleneck_id)}</td><td>${x.pin_id?'Container':'Canal'}</td><td>${Canalytics.priority(x)}</td><td>${x.assigned_team?'Yes':'No'}</td><td>${x.evidence?.length||0}</td></tr>`).join('')}</tbody></table>
+        <p>Operational priorities are not disease-risk estimates. These figures describe surveyed flags only, not population-wide dengue incidence; comparison depends on comparable baseline/follow-up observations. Coordinates, names, notes and photos omitted. Site IDs may still be sensitive.</p>`;
+    }
+    document.getElementById('btn-print-report').addEventListener('click',()=>{
+      document.getElementById('print-report').innerHTML=printableReport();
+      if(typeof translateUI==='function') translateUI();
+      window.print();
+    });
+    window.addEventListener('beforeprint',()=>{document.getElementById('print-report').innerHTML=printableReport();if(typeof translateUI==='function')translateUI();});
+
+    const thaiLabels={
+      'Uncovered Drum Bucket':'ถังน้ำเปิดฝา','Blocked Gutter':'รางน้ำอุดตัน','Tire':'ยางรถยนต์','Sagging Tarp':'ผ้าใบหย่อน','Flooded Vacant Lot':'พื้นที่ว่างน้ำขัง','QGIS Import':'นำเข้า QGIS','Recurring':'เกิดซ้ำ','Resolved (F1)':'แก้ไขแล้ว (เที่ยวบิน 1)','New (Flight 2)':'ใหม่ (เที่ยวบิน 2)','Manual Pin':'จุดเพิ่มด้วยตนเอง','Mobile GPS Pin Package • OrSorMor / Volunteer':'ชุดจุด GPS ภาคสนามสำหรับอาสาสมัคร','Assignment saved':'บันทึกงานแล้ว','Photo attached':'แนบรูปภาพแล้ว','Photo package imported':'นำเข้าชุดรูปภาพแล้ว','Requesting device location…':'กำลังขอตำแหน่ง…','Location unavailable or permission denied.':'ไม่พบตำแหน่งหรือไม่ได้รับอนุญาต','GPS unavailable; use a secure HTTPS page or supported device.':'GPS ไม่พร้อมใช้งาน โปรดใช้ HTTPS หรืออุปกรณ์ที่รองรับ','Demo data saved locally; imported data requires opt-in. Do not use shared devices or export identifying notes publicly.':'บันทึกข้อมูลจำลองในอุปกรณ์ ข้อมูลนำเข้าต้องได้รับอนุญาต หลีกเลี่ยงอุปกรณ์ที่ใช้ร่วมกันและเผยแพร่ข้อมูลระบุตัวตน',
+      'Khlong Phra Khanong, Bangkok':'คลองพระโขนง กรุงเทพมหานคร','Flight 1':'เที่ยวบิน 1','Flight 2':'เที่ยวบิน 2','Baseline':'ข้อมูลตั้งต้น','Day 30':'วันที่ 30',
+      'Field log':'บันทึกภาคสนาม','Imagery sources':'แหล่งภาพถ่าย','Compare imagery':'เปรียบเทียบภาพ','Print report':'พิมพ์รายงาน','Reset':'รีเซ็ต',
+      'Survey overview':'ภาพรวมการสำรวจ','Simulated Field Data':'ข้อมูลภาคสนามจำลอง','Imported Data (Unverified)':'ข้อมูลนำเข้า (ยังไม่ตรวจสอบ)','Simulated':'จำลอง','Imported · Unverified':'นำเข้า · ยังไม่ตรวจสอบ',
+      'Water confirmation':'ยืนยันการมีน้ำขัง','First-check flagged sites; not recall':'จุดที่ตรวจครั้งแรก ไม่ใช่อัตราการตรวจพบ','7-day clearance':'แก้ไขภายใน 7 วัน','Baseline confirmed-wet cohort':'กลุ่มจุดน้ำขังจากการสำรวจตั้งต้น','Larvae positive':'พบลูกน้ำ','Tested wet pins only':'เฉพาะจุดน้ำขังที่ตรวจลูกน้ำ','Canal area cleared':'พื้นที่คลองที่แก้ไขแล้ว','Approximate polygon area':'พื้นที่รูปหลายเหลี่ยมโดยประมาณ',
+      'Map layers':'ชั้นข้อมูลแผนที่','Suspect containers':'ภาชนะต้องสงสัย','Canal waste':'ขยะในคลอง','Grid · approx. 49 × 44 m':'กริดประมาณ 49 × 44 ม.','Simulated Pilot Boundary':'ขอบเขตโครงการนำร่องจำลอง',
+      'Imagery & overlays':'ภาพถ่ายและชั้นภาพซ้อน','Load a north-up orthophoto or an XYZ/TMS tile service. The sample is a schematic, not measured imagery.':'โหลดภาพถ่ายออร์โธทิศเหนือหรือบริการ XYZ/TMS ภาพตัวอย่างเป็นภาพจำลอง ไม่ใช่ภาพจากการวัด',
+      'Preview Schematic Overlay':'ดูภาพจำลอง','Image bounds (south, west, north, east; WGS84)':'ขอบเขตภาพ (ใต้ ตะวันตก เหนือ ตะวันออก; WGS84)','Use a north-up EPSG:3857 image cropped to the supplied extent. No automatic georeferencing.':'ใช้ภาพ EPSG:3857 ทิศเหนือที่ตัดตามขอบเขต ไม่มีการอ้างอิงพิกัดอัตโนมัติ',
+      'Upload local orthophoto image':'อัปโหลดภาพออร์โธ','Tile scheme':'รูปแบบไทล์','XYZ (north origin)':'XYZ (เริ่มจากทิศเหนือ)','TMS (south origin)':'TMS (เริ่มจากทิศใต้)','Load':'โหลด','Overlay Opacity':'ความทึบแสงของภาพซ้อน','Clear':'ล้าง','Active basemap: ArcGIS World Imagery':'แผนที่ฐาน: ArcGIS World Imagery',
+      'Project data':'ข้อมูลโครงการ','Import GeoJSON (both layers)':'นำเข้า GeoJSON (ทั้งสองชั้น)','Import inspection CSV (pin_id)':'นำเข้า CSV การตรวจ (pin_id)','Save imported data on this device (not encrypted)':'บันทึกข้อมูลนำเข้าบนอุปกรณ์นี้ (ไม่เข้ารหัส)','Save photos locally (not encrypted)':'บันทึกรูปภาพในอุปกรณ์ (ไม่เข้ารหัส)','Export photo evidence':'ส่งออกภาพหลักฐาน','Import photo evidence package':'นำเข้าชุดภาพหลักฐาน','Export summary (no coordinates)':'ส่งออกสรุป (ไม่มีพิกัด)','CSV Log':'บันทึก CSV',
+      'Saved on this browser only (not encrypted). Export a backup.':'บันทึกในเบราว์เซอร์นี้เท่านั้น (ไม่เข้ารหัส) ควรส่งออกสำรอง','Imported data or photos not saved — export before closing or enable local storage.':'ยังไม่ได้บันทึกข้อมูลนำเข้าหรือภาพ โปรดส่งออกก่อนปิดหรือเปิดใช้การบันทึก','Local storage unavailable or full — export a backup before closing.':'พื้นที่จัดเก็บไม่พร้อมหรือเต็ม โปรดส่งออกสำรองก่อนปิด',
+      'Pilot area':'พื้นที่นำร่อง','+ Add pin':'+ เพิ่มจุด','Click map to place':'คลิกแผนที่เพื่อวางจุด','Recenter':'กลับสู่กึ่งกลาง','Ground accessible':'เข้าถึงจากพื้นดิน','Elevated / unknown · no climbing':'ที่สูง / ไม่ทราบ · ห้ามปีน','Completed':'เสร็จสิ้น','High severity':'รุนแรงสูง','Medium / low':'ปานกลาง / ต่ำ','Canal cleared':'คลองแก้ไขแล้ว',
+      'Method & limitations':'วิธีการและข้อจำกัด','RGB imagery flags possible water-holding containers. Field inspections verify water and larvae; do not climb onto roofs. Canal waste mapping concerns drainage and trapped water, not a direct measurement of dengue risk.':'ภาพ RGB ใช้ระบุภาชนะที่อาจมีน้ำขัง การตรวจภาคสนามยืนยันน้ำและลูกน้ำ ห้ามปีนหลังคา การทำแผนที่ขยะเกี่ยวกับการระบายน้ำ ไม่ใช่การวัดความเสี่ยงไข้เลือดออกโดยตรง',
+      'Thermal imagery and ExG are screening context only. The schematic and default field records are simulated. This boundary does not establish community consent. Detection recall requires an independent ground survey.':'ภาพความร้อนและ ExG ใช้คัดกรองเท่านั้น ภาพแผนผังและข้อมูลเริ่มต้นเป็นข้อมูลจำลอง ขอบเขตนี้ไม่ได้แสดงความยินยอมของชุมชน การวัดอัตราการตรวจพบต้องมีการสำรวจอิสระ',
+      'Back to list':'กลับรายการ','Suspect containers · priority order':'ภาชนะต้องสงสัย · เรียงตามความสำคัญ','Confidence:':'ความเชื่อมั่น:','Coords:':'พิกัด:','Ground Accessible':'เข้าถึงจากพื้นดิน','Elevated / Unknown Access (No Climbing)':'ที่สูง / ไม่ทราบการเข้าถึง (ห้ามปีน)','Ground-Truthing and Verification Log':'บันทึกตรวจสอบภาคสนาม','1. Water Present (On-Foot Check)?':'1. พบมีน้ำขังหรือไม่','2. Larvae Confirmed (Dipper Cup)?':'2. ตรวจพบลูกน้ำหรือไม่','3. Action Taken':'3. การดำเนินการ','4. Verified completed intervention (dates determine 7-day metric)':'4. ยืนยันว่าแก้ไขเสร็จ (ใช้วันที่คำนวณตัวชี้วัด 7 วัน)',
+      'Pending Ground Check':'รอตรวจภาคสนาม','Yes — Standing Water Confirmed':'ใช่ — ยืนยันน้ำขัง','No — Dry at inspection':'ไม่ — แห้งขณะตรวจ','Inaccessible — not verified':'เข้าไม่ถึง — ยังไม่ยืนยัน','Pending Dipper Check':'รอตรวจลูกน้ำ','Yes — Positive Larvae Found':'ใช่ — พบลูกน้ำ','No — Larvae Absent':'ไม่พบลูกน้ำ','Pending':'รอดำเนินการ','Emptied / Inverted':'เทน้ำ / คว่ำภาชนะ','Covered with Mesh':'คลุมด้วยตาข่าย','Bti Larvicide Applied':'ใช้ Bti','Escalated to District (Khet)':'ส่งต่อสำนักงานเขต','Access classification':'ประเภทการเข้าถึง','First check result (for detection metric)':'ผลการตรวจครั้งแรก (ใช้คำนวณตัวชี้วัด)','Detection date':'วันที่ตรวจพบ','First inspection date':'วันที่ตรวจครั้งแรก','Verified completion date (optional)':'วันที่ยืนยันเสร็จ (ถ้ามี)',
+      'Ground_Accessible':'เข้าถึงจากพื้นดิน','Elevated_Roof':'หลังคา / ที่สูง','Unknown':'ไม่ทราบ','Yes':'ใช่','No':'ไม่','Inaccessible':'เข้าไม่ถึง','High':'สูง','Medium':'ปานกลาง','Low':'ต่ำ','Cleared':'แก้ไขแล้ว','✓ Cleared':'✓ แก้ไขแล้ว','Unchecked':'ยังไม่ตรวจ','Active':'กำลังดำเนินการ','Blocked':'อุดตัน','Mark Canal Bottleneck Cleared (Waste Bank Logged)':'บันทึกว่าจุดอุดตันได้รับการแก้ไข (บันทึกขยะแล้ว)','Mark canal cleared':'บันทึกว่าแก้ไขคลองแล้ว',
+      'All Pins':'ทุกจุด','Ground Only':'เฉพาะพื้นดิน','Updates local dashboard':'อัปเดตแดชบอร์ดในอุปกรณ์นี้','Ground':'พื้นดิน','Roof / Unknown • No Climb':'หลังคา / ไม่ทราบ · ห้ามปีน','All pins in this filter are cleared!':'ไม่มีจุดในตัวกรองนี้','✓ Done':'✓ เสร็จสิ้น','Inspect ›':'ตรวจ ›','Needs Action':'ต้องดำเนินการ','Locate Pin on Main Map':'ดูจุดบนแผนที่หลัก','Field Dipper Check':'ตรวจลูกน้ำภาคสนาม','Water: Yes':'มีน้ำขัง','Water: No (Dry)':'ไม่มีน้ำ (แห้ง)','Inaccessible / not verified':'เข้าไม่ถึง / ยังไม่ยืนยัน','Larvae: Positive':'พบลูกน้ำ','Larvae: Negative':'ไม่พบลูกน้ำ','✓ Logged as Cleared (Tap to Undo)':'✓ บันทึกว่าแก้ไขแล้ว (แตะเพื่อยกเลิก)','Mark Pin Cleared ✓':'บันทึกว่าแก้ไขแล้ว ✓','Safety Rule: Elevated or Unknown Access — DO NOT CLIMB. Contact household or escalate to Khet.':'ความปลอดภัย: ที่สูงหรือไม่ทราบทางเข้า ห้ามปีน ติดต่อเจ้าของบ้านหรือสำนักงานเขต',
+      'Field assignment':'มอบหมายงานภาคสนาม','Operational priority, not disease risk':'ลำดับความสำคัญของงาน ไม่ใช่ความเสี่ยงโรค','Volunteer team':'ทีมอาสาสมัคร','Due date':'กำหนดส่ง','Save assignment':'บันทึกงาน','GPS guidance':'การนำทาง GPS','Measure from my location':'วัดระยะจากตำแหน่งของฉัน','Location is requested only when tapped; straight-line guidance, not a safe route.':'ขอตำแหน่งเมื่อกดเท่านั้น แสดงระยะทางตรง ไม่ใช่เส้นทางปลอดภัย','Open walking directions (external)':'เปิดเส้นทางเดิน (บริการภายนอก)','Stay on public ground; do not climb roofs, enter canals or trespass. Map destination is a survey site, not an access point.':'อยู่ในพื้นที่สาธารณะ ห้ามปีนหลังคา ลงคลอง หรือบุกรุก จุดปลายทางเป็นจุดสำรวจ ไม่ใช่ทางเข้า','Avoid faces, addresses and identifying details. Photos remain on this device unless exported. Uploaded evidence is not independently verified.':'หลีกเลี่ยงใบหน้า ที่อยู่ และข้อมูลระบุตัวตน ภาพอยู่ในอุปกรณ์จนกว่าจะส่งออก ยังไม่ได้ตรวจสอบหลักฐานโดยอิสระ','Evidence stage':'ช่วงของหลักฐาน','Inspection':'ตรวจสอบ','Before':'ก่อน','After':'หลัง','Photo date':'วันที่ถ่ายภาพ','Caption':'คำบรรยาย','Add photo':'เพิ่มรูปภาพ','Remove photo':'ลบรูปภาพ',
+      'Before and after imagery':'ภาพก่อนและหลัง','Close':'ปิด','Choose real survey images with the same mapped extent, orientation and aspect ratio. No automated alignment or change measurement. Images are not uploaded or saved.':'เลือกภาพสำรวจจริงที่มีขอบเขต ทิศทาง และอัตราส่วนเดียวกัน ไม่มีการจัดแนวหรือวัดการเปลี่ยนแปลงอัตโนมัติ ไม่อัปโหลดหรือบันทึกภาพ','Flight 1 — Before':'เที่ยวบิน 1 — ก่อน','Flight 2 — After':'เที่ยวบิน 2 — หลัง','I confirm the images are aligned to the same extent and orientation.':'ยืนยันว่าภาพมีขอบเขตและทิศทางตรงกัน','Choose both images.':'เลือกภาพทั้งสอง','Image aspect ratios differ; export aligned images of the same extent.':'อัตราส่วนภาพต่างกัน โปรดส่งออกภาพที่มีขอบเขตตรงกัน','Confirm the images share the same extent and orientation.':'ยืนยันขอบเขตและทิศทางของภาพ','Drag the slider to reveal the follow-up image.':'เลื่อนแถบเพื่อแสดงภาพหลังดำเนินการ',
+      'Canalytics — Survey report':'Canalytics — รายงานสำรวจ','Simulation — not field results':'ข้อมูลจำลอง ไม่ใช่ผลภาคสนาม','Imported — not independently verified':'ข้อมูลนำเข้า ยังไม่ได้ตรวจสอบอิสระ','First-check flagged sites confirmed wet':'จุดที่ตรวจครั้งแรกและยืนยันน้ำขัง','Baseline wet sites verified within 7 days':'จุดน้ำขังตั้งต้นที่แก้ไขภายใน 7 วัน','Larvae positive among tested wet pins':'พบลูกน้ำในจุดน้ำขังที่ตรวจ','Canal footprint cleared':'พื้นที่คลองที่แก้ไข','Completed tasks':'งานเสร็จสิ้น','Assigned tasks':'งานที่มอบหมาย','Attached photos':'ภาพแนบ','Priority inventory':'รายการตามลำดับความสำคัญ','Site ID':'รหัสจุด','Type':'ประเภท','Priority':'ความสำคัญ','Assigned':'มอบหมายแล้ว','Photos':'ภาพ','Container':'ภาชนะ','Canal':'คลอง','Not comparable':'เปรียบเทียบไม่ได้','Operational priorities are not disease-risk estimates. These figures describe surveyed flags only, not population-wide dengue incidence; comparison depends on comparable baseline/follow-up observations. Coordinates, names, notes and photos omitted. Site IDs may still be sensitive.':'ลำดับงานไม่ใช่การประเมินความเสี่ยงโรค ตัวเลขเฉพาะจุดสำรวจ ไม่ใช่อุบัติการณ์ไข้เลือดออกของประชากร การเปรียบเทียบขึ้นอยู่กับข้อมูลตั้งต้นและติดตามที่เปรียบเทียบได้ ไม่แสดงพิกัด ชื่อ บันทึก และภาพ รหัสจุดอาจยังมีความอ่อนไหว',
+      'Offline mode ready · map tiles require internet':'พร้อมใช้งานออฟไลน์ · ไทล์แผนที่ต้องใช้อินเทอร์เน็ต','Offline · field log and saved records available; basemap may be blank':'ออฟไลน์ · ใช้บันทึกและข้อมูลที่บันทึกไว้ได้ แผนที่ฐานอาจว่าง','Offline preparation requires an online HTTPS visit':'การเตรียมออฟไลน์ต้องเปิดเว็บ HTTPS ขณะออนไลน์','Map unavailable. Use the field log and hotspot list.':'แผนที่ไม่พร้อมใช้งาน ใช้บันทึกภาคสนามและรายการจุด'
+    };
+    const originalText=new WeakMap();
+    function thaiText(value) {
+      if(thaiLabels[value])return thaiLabels[value];
+      let m;
+      if((m=value.match(/^Hotspots \((\d+)\)$/)))return 'จุดสำรวจ ('+m[1]+')';
+      if((m=value.match(/^Points \((\d+)\)$/)))return 'จุด ('+m[1]+')';
+      if((m=value.match(/^Polygons \((\d+)\)$/)))return 'รูปหลายเหลี่ยม ('+m[1]+')';
+      if((m=value.match(/^Photo evidence \((\d+)\/3\)$/)))return 'ภาพหลักฐาน ('+m[1]+'/3)';
+      if((m=value.match(/^(\d+\/\d+) first checked flags wet$/)))return m[1]+' จุดที่ตรวจครั้งแรกมีน้ำขัง';
+      if((m=value.match(/^(\d+\/\d+) baseline wet sites verified within 7 days$/)))return m[1]+' จุดน้ำขังตั้งต้นแก้ไขภายใน 7 วัน';
+      if(value==='Baseline dataset differs; no comparison')return 'ชุดข้อมูลตั้งต้นต่างกัน เปรียบเทียบไม่ได้';
+      if((m=value.match(/^(\d+\/\d+) tested wet pins positive \((\d+) untested\)$/)))return m[1]+' จุดพบลูกน้ำ (ยังไม่ตรวจ '+m[2]+')';
+      if((m=value.match(/^cleared of (.+) m² mapped$/)))return 'จากพื้นที่สำรวจ '+m[1]+' ตร.ม.';
+      if(value.startsWith('Flight 1 Baseline (Day 0)'))return value.includes('Simulation')?'เที่ยวบิน 1 วันที่ 0 · จำลอง':'เที่ยวบิน 1 วันที่ 0 · นำเข้า ยังไม่ตรวจสอบ';
+      if(value.startsWith('Flight 2 Re-Survey (Day 30)'))return value.includes('Simulation')?'เที่ยวบิน 2 วันที่ 30 · จำลอง':'เที่ยวบิน 2 วันที่ 30 · นำเข้า ยังไม่ตรวจสอบ';
+      if((m=value.match(/^(\d+\/\d+) Cleared$/)))return m[1]+' แก้ไขแล้ว';
+      if((m=value.match(/^Pin (.+) • Zone (.+)$/)))return 'จุด '+m[1]+' · โซน '+m[2];
+      if((m=value.match(/^Canal Bottleneck (.+)$/)))return 'จุดอุดตัน '+m[1];
+      return value;
+    }
+    function translateUI(){
+      if(!document.createTreeWalker)return;
+      document.documentElement.lang=state.uiLang;
+      const walker=document.createTreeWalker(document.body,4);
+      while(walker.nextNode()){
+        const node=walker.currentNode,parent=node.parentElement;
+        if(!parent||parent.closest('script,style,[data-no-translate]'))continue;
+        const raw=node.nodeValue,trim=raw.trim();if(!trim)continue;
+        const existing=originalText.get(node);
+        const english=existing&&raw===existing.translated?existing.english:raw;
+        const englishTrim=english.trim();
+        const translated=english.replace(englishTrim,thaiText(englishTrim));
+        originalText.set(node,{english,translated});
+        const wanted=state.uiLang==='th'?translated:english;
+        if(raw!==wanted)node.nodeValue=wanted;
+      }
+      document.getElementById('btn-dashboard-lang').textContent=state.uiLang==='th'?'English':'ไทย';
+    }
+    document.getElementById('btn-dashboard-lang').addEventListener('click',()=>{
+      state.uiLang=state.uiLang==='th'?'en':'th';state.mobileBilingual=state.uiLang!=='th';renderAll();
+    });
+    const offlineStatus=document.getElementById('offline-status');
+    let shellReady=false;
+    function updateOffline(){
+      offlineStatus.textContent=window.navigator?.onLine===false?'Offline · field log and saved records available; basemap may be blank':shellReady?'Offline mode ready · map tiles require internet':'Offline preparation requires an online HTTPS visit';
+      translateUI();
+    }
+    if(window.navigator?.serviceWorker){
+      window.navigator.serviceWorker.register('./sw.js').then(()=>window.navigator.serviceWorker.ready).then(()=>{shellReady=true;updateOffline();}).catch(()=>updateOffline());
+      window.addEventListener('online',updateOffline);window.addEventListener('offline',updateOffline);
+    }
+    updateOffline();
+    if(document.body && !window.tailwind)document.body.classList.add('fallback-style');
 
     // Initial Render
     buildStaticLayers();

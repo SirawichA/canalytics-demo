@@ -101,3 +101,41 @@ test('simulated fixture parses and contains no unlabelled mixed data',()=>{
   const fixture=C.parseGeoJSON(JSON.parse(fs.readFileSync('qgis/simulated_baseline.geojson','utf8')));
   assert.equal(fixture.source,'simulation');assert.equal(fixture.containers.length,10);assert.equal(fixture.bottlenecks.length,3);
 });
+
+test('triage ranks positives, unknown/wet, dry, then completed, with due-date tie break',()=>{
+  const items=[
+    {pin_id:'dry',water_present:'No'},
+    {pin_id:'p2',water_present:'Yes',larvae_confirmed:'Yes',due_date:'2026-12-19'},
+    {pin_id:'p1',water_present:'Yes',larvae_confirmed:'Yes',due_date:'2026-12-18'},
+    {pin_id:'unknown',water_present:'Inaccessible'},
+    {bottleneck_id:'done',severity:'High',cleared:true}
+  ];
+  assert.deepEqual(C.rank(items).map(x=>x.pin_id||x.bottleneck_id),['p1','p2','unknown','dry','done']);
+  assert.equal(C.priority({bottleneck_id:'canal',severity:'High',cleared:false}),'High');
+  assert.equal(items[0].pin_id,'dry');
+});
+test('GPS computes metres and true-north bearing, rejects invalid points',()=>{
+  const north=C.navigation([0,0],[.001,0]),east=C.navigation([0,0],[0,.001]);
+  assert.ok(Math.abs(north.distance-111.195)<.1);assert.equal(north.bearing,0);assert.equal(east.bearing,90);
+  assert.throws(()=>C.navigation([91,0],[0,0]),/Invalid GPS/);
+});
+test('photo metadata bounds, stages, dates, distinct IDs and JPEG-only validation',()=>{
+  const p={id:'P1',data_url:'data:image/jpeg;base64,/9j/AAAA',caption:'caption',captured_at:'2026-12-17',stage:'After'};
+  assert.equal(C.taskFields({assigned_team:'A',due_date:'2026-12-18',evidence:[p]}).evidence[0].stage,'After');
+  assert.throws(()=>C.taskFields({due_date:'2026-02-30'}),/calendar/);
+  assert.throws(()=>C.taskFields({evidence:[p,p]}),/Duplicate/);
+  assert.throws(()=>C.taskFields({evidence:[{...p,data_url:'data:image/svg+xml,<svg>'}]}),/JPEG/);
+  assert.throws(()=>C.taskFields({evidence:[{...p,data_url:'data:image/jpeg;base64,/9j/'+'A'.repeat(C.MAX_PHOTO)}]}),/JPEG/);
+});
+test('evidence portable package checks source, flight and exact site geometry atomically',()=>{
+  const photo={id:'P1',data_url:'data:image/jpeg;base64,/9j/AAAA',stage:'Before',captured_at:'2026-12-17'};
+  const site={pin_id:'A',lat:13.709,lng:100.595,evidence:[photo]};
+  const src={source:'imported',containers:[site],bottlenecks:[]};
+  const target={...src,containers:[{...site,evidence:[]}]};
+  const pkg=C.photoPackage(src,'baseline');
+  const next=C.importPhotos(pkg,target,'baseline');
+  assert.equal(next.containers[0].evidence[0].id,'P1');assert.equal(target.containers[0].evidence.length,0);
+  assert.throws(()=>C.importPhotos(pkg,target,'post30'),/flight/);
+  assert.throws(()=>C.importPhotos(pkg,{...target,source:'simulation'},'baseline'),/source/);
+  assert.throws(()=>C.importPhotos(pkg,{...target,containers:[{...site,lat:13.71}]},'baseline'),/geometry/);
+});
